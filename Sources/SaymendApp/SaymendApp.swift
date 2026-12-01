@@ -88,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             Task { @MainActor in self?.presentSpeechFallback(reason) }
         })
     private let speechFallbackGate = FallbackNoticeGate()
-    /// controller 與 FeedbackCoordinator 共用的 HUD 仲裁器；朗讀的退回提示也走它（不蓋掉救援提示）
+    /// controller 與 FeedbackCoordinator 共用的 HUD 仲裁器；朗讀的退回提示、熱鍵的麥克風權限提示也走它（不蓋掉救援提示）
     private var arbitratedHUD: HUDArbiter?
     let vocabStore = FileVocabStore(fileURL: AppDelegate.supportDir.appendingPathComponent("vocab.json"))
     let profileStore = FileAppProfileStore(fileURL: AppDelegate.supportDir.appendingPathComponent("profiles.json"))
@@ -339,7 +339,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 if self.cliDictation.isActive {
                     self.cliDictation.hotkeyPressed()
                 } else {
-                    self.controller.hotkeyPressed(at: t)
+                    // 麥克風權限閘門（輸入裝置 spec §5.8）：現行熱鍵路徑沒有權限檢查，首次授權是靠 AVAudioEngine 開麥時
+                    // 系統自己跳提示；改用 AVCaptureSession 後不再依賴它。沒授權就不轉給 controller——
+                    // 放開熱鍵時 controller 沒記到按下，自然 no-op（同上面 CLI 那段）。
+                    switch MicrophonePermissionGate.decide(AudioCaptureDevices.authorization()) {
+                    case .proceed:
+                        self.controller.hotkeyPressed(at: t)
+                    case .requestAccessAndNotify(let notice):
+                        AVCaptureDevice.requestAccess(for: .audio) { _ in }
+                        self.arbitratedHUD?.present(.notice(notice))
+                    case .notify(let notice):
+                        self.arbitratedHUD?.present(.notice(notice))
+                    }
                 }
                 self.refreshStatus()
             }
