@@ -828,9 +828,15 @@ public final class DictationController {
         switch internalPhase {
         case .idle, .lingering:
             return
-        case .listening, .finishing:
-            break
+        case .listening:
+            // 錄音中串流自己結束（麥克風斷線、收音 watchdog、辨識引擎自行結束）：熱鍵路徑上沒有人會替收音元件
+            // 呼叫 stop()，不停的話麥克風會開到下一次 start()。延續窗對外必須是「麥克風關著」
+            // （docs/control-interface_tw.md「延續窗對外算 idle」；輸入裝置 spec §5.1）。stop() 冪等。
+            audio.stop()
+        case .finishing:
+            break   // 放開熱鍵（endListening）或 ASR 失敗時已經停過麥克風
         case .queued(let q):
+            // 結束的是上一段的串流；還在錄的是排隊的這一段，不能停
             queued = q
             internalPhase = .finishing
         }

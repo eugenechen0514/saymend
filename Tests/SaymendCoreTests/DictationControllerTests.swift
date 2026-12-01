@@ -2512,3 +2512,36 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     #expect(spy.rounds == [oldGeneration],
             "舊 session 的內容不得算進新 session 那一輪；實際 \(spy.rounds)，舊世代 \(oldGeneration)")
 }
+
+// MARK: - 錄音中串流自己結束時停掉麥克風（輸入裝置 spec §5.1）
+
+/// 麥克風斷線、收音 watchdog、辨識引擎自行結束，串流都會在 `.listening` 時自己結束。
+/// 熱鍵路徑上沒有人會替收音元件呼叫 stop()；不停的話，延續窗期間麥克風仍開著。
+@MainActor
+@Test func streamEndingWhileListeningStopsTheMicrophone() throws {
+    let (c, audio, _, _, _, hud) = makeController()
+    c.hotkeyPressed(at: 10.0)
+    try #require(c.phase == .listening(.hold))
+    try #require(audio.stopCount == 0)
+
+    c.asrStreamEnded(at: 10.5)
+
+    #expect(audio.stopCount == 1)
+    #expect(c.phase == .idle, "公開的 phase 把延續窗也算成 idle")
+    #expect(hud.states.last == .lingering, "帳本 active、沒有示警：照既有流程進延續窗")
+}
+
+/// 排隊中結束的是**上一段**的串流；還在錄的是排隊的這一段，不能停（issue #85）。
+@MainActor
+@Test func streamEndingWhileQueuedDoesNotStopTheQueuedCapture() throws {
+    let (c, audio, _, _, _, _) = makeController()
+    c.hotkeyPressed(at: 10.0)
+    c.hotkeyReleased(at: 11.0)                  // 放開 → 排空（停一次麥克風）
+    c.hotkeyPressed(at: 11.5)                   // 排空中按下 → 排隊錄音
+    try #require(audio.stopCount == 1)
+    try #require(audio.startCount == 2)
+
+    c.asrStreamEnded(at: 12.0)                  // 上一段的串流結束 → 接手
+
+    #expect(audio.stopCount == 1, "排隊的錄音還在收，不能被停掉")
+}
