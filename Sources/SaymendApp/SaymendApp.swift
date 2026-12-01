@@ -25,7 +25,8 @@ struct SaymendApp: App {
                         whisperLocalProgress: { await delegate.whisperLocalProgress() },
                         whisperLocalLastLoad: { await delegate.whisperLocalLastLoad() },
                         remote: delegate.remoteManager,
-                        speech: delegate.speechService)
+                        speech: delegate.speechService,
+                        audioCatalog: delegate.audioCatalog)
         }
     }
 }

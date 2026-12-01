@@ -20,6 +20,7 @@ struct MenuContent: View {
             }
         }
         CoreModeMenu(delegate: delegate)      // M5 新增
+        InputDeviceMenu(catalog: delegate.audioCatalog)   // 輸入裝置（長期設定，不是本次聽寫的覆蓋）
         // issue #71：跨 session 的剪貼簿救援會覆寫上一段；被覆寫的那段從這裡找回。沒有救援過就不出現。
         if !delegate.recentRescues.isEmpty {
             Menu("最近救援") {
