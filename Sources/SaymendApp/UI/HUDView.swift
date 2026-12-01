@@ -5,6 +5,8 @@ import SaymendCore
 final class HUDModel: ObservableObject {
     @Published var state: HUDState = .hidden
     @Published var level: Float = 0
+    /// 輸入裝置的備援字樣（輸入裝置 spec §6.3）。比照 `level`：由收音元件直接更新，不經 `HUDState` 與 HUD 仲裁
+    @Published var inputNote: String?
     var onUndoTap: (() -> Void)?
     /// 內容實際渲染尺寸回報：視窗尺寸由 controller 手動貼齊，不得走 autolayout
     /// （macOS 26 的 NSHostingView 視窗尺寸約束會在 layout pass 內重入 update-constraints 而被 AppKit 摔例外）
@@ -15,7 +17,41 @@ final class HUDModel: ObservableObject {
 struct HUDView: View {
     @ObservedObject var model: HUDModel
 
+    /// 要顯示在第二行的輸入裝置字樣：只在收音中的四種狀態顯示（spec §6.3），其他狀態（延續窗、notice、diff…）一律不顯示
+    static func inputNoteLine(state: HUDState, note: String?) -> String? {
+        guard state.isRecording, let note, !note.isEmpty else { return nil }
+        return note
+    }
+
     var body: some View {
+        let noteLine = Self.inputNoteLine(state: model.state, note: model.inputNote)
+        // padding、背景、fixedSize、onGeometryChange 都掛在外層 VStack：留在 HStack 上的話，量到的尺寸只有第一行，
+        // 視窗被貼齊後第二行會被裁掉
+        VStack(alignment: .leading, spacing: 2) {
+            mainRow
+            if let noteLine {
+                Text(noteLine)
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        // 一行維持膠囊（與改動前相同）；兩行的膠囊很怪，改圓角矩形
+        .background(.ultraThinMaterial,
+                    in: noteLine == nil ? AnyShape(Capsule()) : AnyShape(RoundedRectangle(cornerRadius: 12, style: .continuous)))
+        // fixedSize：量測永遠取理想尺寸，不受視窗當下大小壓縮——否則「先縮小再變大」的內容
+        // 會被舊視窗尺寸截斷、回報值卡死在壓縮後的大小，視窗永遠長不回來
+        .fixedSize()
+        .onGeometryChange(for: CGSize.self) { proxy in
+            proxy.size
+        } action: { size in
+            model.onContentSizeChange?(size)
+        }
+    }
+
+    /// 原本的一行內容（模式、音量、暫時文字、通知…）
+    @ViewBuilder private var mainRow: some View {
         HStack(spacing: 10) {
             switch model.state {
             case .hidden:
@@ -120,17 +156,6 @@ struct HUDView: View {
                     }
                 }
             }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(.ultraThinMaterial, in: Capsule())
-        // fixedSize：量測永遠取理想尺寸，不受視窗當下大小壓縮——否則「先縮小再變大」的內容
-        // 會被舊視窗尺寸截斷、回報值卡死在壓縮後的大小，視窗永遠長不回來
-        .fixedSize()
-        .onGeometryChange(for: CGSize.self) { proxy in
-            proxy.size
-        } action: { size in
-            model.onContentSizeChange?(size)
         }
     }
 

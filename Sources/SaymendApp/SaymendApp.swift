@@ -311,6 +311,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
 
         audio.levelHandler = { [weak self] level in self?.hud.updateLevel(level) }
+        // 輸入裝置的備援字樣（輸入裝置 spec §6.3）：比照音量，不經 HUD 仲裁；只在收音中的狀態顯示（HUDView 決定）
+        audio.onInputNote = { [weak self] note in self?.hud.updateInputNote(note) }
 
         hud.onUndoTap = { [weak self] in
             Task { @MainActor in self?.controller.undoRequested() }

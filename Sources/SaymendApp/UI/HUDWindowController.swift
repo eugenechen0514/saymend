@@ -70,6 +70,12 @@ final class HUDWindowController: HUDPresenting {
         model.level = level
     }
 
+    /// 輸入裝置的備援字樣（輸入裝置 spec §6.3）；收音元件每次開麥與收尾時呼叫，nil＝不顯示
+    func updateInputNote(_ note: String?) {
+        guard model.inputNote != note else { return }
+        model.inputNote = note
+    }
+
     /// 判斷 CG 全域座標點（原點左上、Y 向下，來自 CGEvent.location）是否落在可見的 HUD 面板上。
     /// CG 全域座標與 Cocoa 全域座標共用主螢幕原點，僅 Y 軸翻轉：cocoaY = 主螢幕高度 − cgY。
     func containsScreenPoint(_ cgPoint: CGPoint) -> Bool {
