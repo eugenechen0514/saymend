@@ -17,6 +17,16 @@ cp .build/release/SaymendApp "$APP/Contents/MacOS/Saymend"
 # 檔案系統不分大小寫，Contents/MacOS/saymend 會跟主程式 Saymend 撞名。
 cp .build/release/SaymendCLI "$APP/Contents/Helpers/saymend"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+# App icon：從 1024px 原圖用 sips 縮出各尺寸，再用 iconutil 組成 AppIcon.icns
+# （Info.plist 的 CFBundleIconFile 指向它）。iconset 放暫存目錄，不留在 build/。
+ICONSET="$(mktemp -d)/AppIcon.iconset"
+mkdir -p "$ICONSET"
+for SIZE in 16 32 128 256 512; do
+  sips -z $SIZE $SIZE Resources/AppIcon.png --out "$ICONSET/icon_${SIZE}x${SIZE}.png" >/dev/null
+  sips -z $((SIZE * 2)) $((SIZE * 2)) Resources/AppIcon.png --out "$ICONSET/icon_${SIZE}x${SIZE}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+rm -rf "$(dirname "$ICONSET")"
 # 遠端橋接的 client（docs/remote.md）：app 用 ssh 把它裝到遠端的 ~/.saymend-remote/
 mkdir -p "$APP/Contents/Resources/remote"
 cp Resources/remote/saymend_remote.py "$APP/Contents/Resources/remote/saymend_remote.py"
