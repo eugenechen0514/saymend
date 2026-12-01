@@ -68,6 +68,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }()
+    /// 輸入裝置清單與選擇（輸入裝置 spec §5.2）。lazy 的理由同 remoteManager：Settings scene 在啟動時就會求值。
+    /// `applicationDidFinishLaunching` 一開始就碰它一次，讓冷啟動的裝置列舉發生在啟動時，而不是第一次按熱鍵時。
+    private(set) lazy var audioCatalog = AudioDeviceCatalog(settings: settings)
     /// 遠端橋接（docs/remote.md）。lazy：Settings scene 在啟動時就求值，要拿得到它；控制介面起來後才 attach。
     /// 每台主機的本機 socket 放在 supportDir/remote/（0700），client 檔隨 app 發佈在 Resources/remote/。
     private(set) lazy var remoteManager = RemoteBridgeManager(
@@ -152,6 +155,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // 輸入裝置清單：在啟動時就列舉一次（冷啟動約 0.3 秒），第一次按熱鍵才不會付這個成本
+        _ = audioCatalog
+
         // AX 訊息 timeout（issue #37）：必須在任何 AX 呼叫之前設定。對 system-wide element 設一次
         // ＝本行程之後送出的所有 AX 訊息都吃 0.2s 上限，目標 App 卡住時不會連帶拖住掛在 main run loop
         // 上的熱鍵與 Esc。設失敗只代表沿用系統預設 timeout（功能不受影響），已在函式內留 log。
