@@ -6,6 +6,8 @@
     <string>io.saymend.app</string>
     <key>CFBundleName</key>
     <string>Saymend</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleExecutable</key>
     <string>Saymend</string>
     <key>CFBundlePackageType</key>
