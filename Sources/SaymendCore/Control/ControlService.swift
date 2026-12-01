@@ -34,11 +34,15 @@ public final class ControlService: ControlRequestHandler {
     private let hotkeyActivity: () -> DictationActivity
     private let modelReady: () async -> Bool
     private let appVersion: String
+    /// 朗讀（`saymend say`）；nil＝這個 app 不提供朗讀
+    private let speech: (any SpeechSpeaking)?
     private let now: () -> Date
     private let schedule: (@escaping @MainActor () -> Void) -> Void
 
     /// 正在等 dictate 結果的那條連線：它斷線＝取消那一段（CLI 被 kill 之後麥克風絕不能還開著）
     private var dictatePeer: ObjectIdentifier?
+    /// 朗讀中的連線：斷線＝停止朗讀（CLI 被 kill 之後不能還在出聲）
+    private var sayTasks: [ObjectIdentifier: Task<Void, Never>] = [:]
     private var subscribers: [ObjectIdentifier: Subscriber] = [:]
     private var changeScheduled = false
     private static let log = Logger(subsystem: "io.saymend.app", category: "control")
@@ -50,6 +54,7 @@ public final class ControlService: ControlRequestHandler {
                 hotkeyActivity: @escaping () -> DictationActivity,
                 modelReady: @escaping () async -> Bool,
                 appVersion: String,
+                speech: (any SpeechSpeaking)? = nil,
                 now: @escaping () -> Date = Date.init,
                 schedule: @escaping (@escaping @MainActor () -> Void) -> Void = { block in
                     DispatchQueue.main.async { MainActor.assumeIsolated(block) }
@@ -58,6 +63,7 @@ public final class ControlService: ControlRequestHandler {
         self.hotkeyActivity = hotkeyActivity
         self.modelReady = modelReady
         self.appVersion = appVersion
+        self.speech = speech
         self.now = now
         self.schedule = schedule
     }
@@ -140,6 +146,27 @@ public final class ControlService: ControlRequestHandler {
             peer.send(.state(state: snap.state, source: snap.source, presence: snap.presence, at: now()))
             // 其他連線看到的 presence 變了；新連線的 last 已是最新值，合併廣播時不會重送給它
             if presence != nil { activityChanged() }
+        case .say(let text, let voice):
+            guard let speech else {
+                peer.send(.error(code: .general, message: "這個版本的 Saymend 沒有朗讀功能"))
+                peer.close()
+                return
+            }
+            let id = ObjectIdentifier(peer)
+            // 朗讀與聽寫無關、彼此也不互斥（同時多個 `say` 行程一樣會一起出聲）
+            sayTasks[id] = Task { [weak self] in
+                do {
+                    let outcome = try await speech.speak(SpeakRequest(text: text, requestedVoice: voice, allowFallback: true))
+                    peer.send(.spoken(provider: outcome.provider.rawValue, fallback: outcome.fallbackReason))
+                } catch is CancellationError {
+                    // 連線已斷（CLI 被 kill）：沒有人要聽結果
+                } catch {
+                    let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+                    peer.send(.error(code: .general, message: "朗讀失敗：\(message)"))
+                }
+                self?.sayTasks[id] = nil
+                peer.close()
+            }
         case .dictate(let options):
             // 先判忙碌再認領：已有別條連線在等結果時，不得把「斷線就取消」的認領搶過來
             guard !cli.isActive else {
@@ -177,6 +204,7 @@ public final class ControlService: ControlRequestHandler {
 
     public func peerClosed(_ peer: any ControlPeer) {
         let id = ObjectIdentifier(peer)
+        sayTasks.removeValue(forKey: id)?.cancel()
         if let sub = subscribers.removeValue(forKey: id), sub.presence != nil {
             activityChanged()   // 宣告 tag 的連線斷了：presence 少一個，通知其餘訂閱者
         }

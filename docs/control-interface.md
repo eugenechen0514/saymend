@@ -118,6 +118,19 @@ A long-running stream of state changes from **all sources** (hotkey and CLI), pl
 - When the app quits, the stream ends: with `--json` it first prints one `{"v":1,"type":"error","code":"not_running",…}` line, then exits 3.
 - Without `--json`: each line is `<at> <state> <source|->`, followed by ` <tag>=<n>,…` when presence isn't empty (e.g. `… idle - loop=2`).
 
+### `saymend say [--json] [-v voice] [text…]`
+
+Reads the text aloud with the provider chosen in Settings › 朗讀 (Read aloud): the system voice, MiniMax, or OpenAI compatible. **Blocks until reading finishes.**
+
+- Text: the text arguments if any (joined with spaces), otherwise stdin (same as macOS `say`). Text that starts with `-` goes after `--` or through stdin. Text beyond 8000 characters is truncated; blank text succeeds right away.
+- `-v voice` (also `--voice voice`, `--voice=voice`): a macOS voice name, made of letters, digits, underscore, space and `.()-`, 1–64 characters, not starting with `-`; anything else exits 2. Used only by the system voice; a cloud provider uses the voice chosen in settings and ignores `-v`. Other macOS `say` options (`-f`, `-o`, `-r`, …) exit 2.
+- When a cloud provider fails (an HTTP error, insufficient balance, a timeout, audio that can't be decoded), the system voice reads the rest, starting from the failed segment, and the command still exits 0. stderr gets `saymend: <reason>，改用系統語音` (switched to the system voice), and the HUD shows the reason too (once per reason per 60 seconds, and not while a dictation is in progress).
+- Success: exit 0, with nothing on stdout without `--json`; with `--json`: `{"v":1,"type":"spoken","provider":"minimax","fallback":null}` (`provider`: `system` | `minimax` | `openAICompat`; `fallback`: the reason when the system voice took over).
+- Failure (even the system voice failed, for example an unknown voice name): exit 1, `code` `error`.
+- SIGINT / SIGTERM, or the process being killed: the connection closes and the app **stops reading at once** (playback, in-flight HTTP requests and the `say` process all end); exit 5.
+- Reading and dictation don't affect each other and can run at the same time. Several `say` requests at once all speak together, as several macOS `say` processes would.
+- An older app that doesn't know `say`: exit 2 (`usage`). The saymend-voice mod then falls back to its own system voice.
+
 ### `saymend --version [--json]`
 
 ```
@@ -149,8 +162,8 @@ On error with `--json`, one extra line `{"v":1,"type":"error","code":"…","mess
 - Socket: `~/Library/Application Support/Saymend/control.sock` (the environment variable `SAYMEND_CONTROL_SOCKET` overrides it; the app and the CLI use the same resolution).
 - Framing: NDJSON, UTF-8, lines separated by `\n`, 64 KiB per line at most. Every object carries `"v":1`; **the version is checked first**, and any mismatch is answered with `unsupported_version` and the connection is closed.
 - One request per connection (the first line). After `dictate`, the connection may also send `{"v":1,"cmd":"cancel"}` (sent by the CLI when it receives SIGINT / SIGTERM); any other follow-up line is ignored. The CLI always writes `dictate` before it can send this `cancel` — a `cancel` as the first line is a standalone `saymend cancel`, which cancels **any** CLI dictation in progress.
-- Requests: `{"v":1,"cmd":"status|version|stop|cancel|events"}`; `{"v":1,"cmd":"events","presence":"loop"}` (`presence` may be omitted or `null` = no declaration; a non-string or anything not matching `[a-z0-9_-]{1,32}` gets `usage` and the connection is closed); `{"v":1,"cmd":"dictate","maxSeconds":120,"silenceMs":0,"noSpeechSeconds":0,"polish":false}` (fields may be omitted = default value; invalid values get `usage`).
-- Replies: `status` (`{"v":1,"type":"status","state":…,"source":…,"modelReady":…,"presence":{…}}`), `version` (`{"v":1,"type":"version","app":"0.2.0","protocol":1}`), `started`, `partial`, `final`, `state` (`{"v":1,"type":"state","state":…,"source":…,"presence":{…},"at":…}`), `ok`, `error`. After `status` / `version` / `ok` / `final` / `error`, the app closes the connection; `events` stays open.
+- Requests: `{"v":1,"cmd":"status|version|stop|cancel|events"}`; `{"v":1,"cmd":"say","text":"…","voice":"Meijia"|null}` (an invalid `voice` gets `usage`; text beyond 8000 characters is truncated; **closing the connection stops reading**); `{"v":1,"cmd":"events","presence":"loop"}` (`presence` may be omitted or `null` = no declaration; a non-string or anything not matching `[a-z0-9_-]{1,32}` gets `usage` and the connection is closed); `{"v":1,"cmd":"dictate","maxSeconds":120,"silenceMs":0,"noSpeechSeconds":0,"polish":false}` (fields may be omitted = default value; invalid values get `usage`).
+- Replies: `status` (`{"v":1,"type":"status","state":…,"source":…,"modelReady":…,"presence":{…}}`), `version` (`{"v":1,"type":"version","app":"0.2.0","protocol":1}`), `spoken` (`{"v":1,"type":"spoken","provider":"minimax","fallback":null|"…"}`), `started`, `partial`, `final`, `state` (`{"v":1,"type":"state","state":…,"source":…,"presence":{…},"at":…}`), `ok`, `error`. After `status` / `version` / `ok` / `spoken` / `final` / `error`, the app closes the connection; `events` stays open.
 - `presence` is the only nested object in the protocol, and its values are always integers. The app always sends it; a 0.1.0 app doesn't, and decoders treat a missing field as "the peer doesn't support it", not as `{}`.
 - presence is a backward-compatible addition: no new command or message type, so the protocol version stays v1.
 

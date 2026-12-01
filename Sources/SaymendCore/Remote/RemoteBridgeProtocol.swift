@@ -11,8 +11,8 @@ public enum RemoteBridgeProtocol {
     public static let version = 1
     /// 請求那一行的長度上限（位元組）
     public static let maxRequestBytes = 256 * 1024
-    /// 一次朗讀最多幾個字元，超過就截掉
-    public static let maxSayCharacters = 8000
+    /// 一次朗讀最多幾個字元，超過就截掉（與 `saymend say` 同一個上限）
+    public static let maxSayCharacters = ControlSpeech.maxCharacters
     /// 只放行 saymend-voice 會用到的子指令
     public static let subcommands = ["status", "dictate", "stop", "cancel", "events", "--version"]
     /// 只有 dictate 收、後面要帶數字的參數
@@ -69,12 +69,9 @@ public enum RemoteBridgeProtocol {
         return parts.allSatisfy { $0.utf8.allSatisfy { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") } }
     }
 
-    /// 系統語音名稱：字母、數字、底線、空白與 `.()-`，1～64 字，不能以 `-` 開頭（才不會被 `say` 當成選項）。
+    /// 系統語音名稱的規則與 `saymend say` 相同（`ControlSpeech.isValidVoice`）。
     public static func isValidVoice(_ voice: String) -> Bool {
-        guard (1...64).contains(voice.count), !voice.hasPrefix("-") else { return false }
-        return voice.unicodeScalars.allSatisfy { s in
-            CharacterSet.alphanumerics.contains(s) || " _.()-".unicodeScalars.contains(s)
-        }
+        ControlSpeech.isValidVoice(voice)
     }
 }
 

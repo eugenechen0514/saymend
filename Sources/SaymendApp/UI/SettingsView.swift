@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import SaymendCore
 
-/// 設定殼：TabView 分頁（一般／核心模式／詞彙表／Prompt／歷史／隱私／遠端）。
+/// 設定殼：TabView 分頁（一般／核心模式／詞彙表／Prompt／歷史／朗讀／隱私／遠端）。
 /// vocab／history／coreModes 由 App 注入（nil＝預覽態，分頁自行停用）。
 struct SettingsView: View {
     let settings: AppSettings
@@ -22,6 +22,8 @@ struct SettingsView: View {
     let whisperLocalLastLoad: @MainActor () async -> CompletedLoad?
     /// 遠端橋接（docs/remote.md）；nil＝預覽態，分頁顯示停用說明
     let remote: RemoteBridgeManager?
+    /// 朗讀（設定 › 朗讀的試聽）；nil＝預覽態，試聽停用
+    let speech: SpeechService?
 
     init(settings: AppSettings,
          vocab: (any VocabStore)? = nil,
@@ -35,9 +37,11 @@ struct SettingsView: View {
          whisperLocalState: @escaping @MainActor () async -> ModelLoadState = { .idle },
          whisperLocalProgress: @escaping @MainActor () async -> ModelLoadProgress? = { nil },
          whisperLocalLastLoad: @escaping @MainActor () async -> CompletedLoad? = { nil },
-         remote: RemoteBridgeManager? = nil) {
+         remote: RemoteBridgeManager? = nil,
+         speech: SpeechService? = nil) {
         self.settings = settings
         self.remote = remote
+        self.speech = speech
         self.vocab = vocab
         self.history = history
         self.coreModes = coreModes
@@ -68,6 +72,8 @@ struct SettingsView: View {
                 .tabItem { Label("Prompt", systemImage: "text.badge.checkmark") }
             HistorySettingsTab(store: history, settings: settings, clipboard: clipboard)
                 .tabItem { Label("歷史", systemImage: "clock.arrow.circlepath") }
+            SpeechSettingsTab(settings: settings, speech: speech)
+                .tabItem { Label("朗讀", systemImage: "speaker.wave.2") }
             PrivacySettingsTab(settings: settings)
                 .tabItem { Label("隱私", systemImage: "hand.raised") }
             RemoteSettingsTab(manager: remote, clipboard: clipboard)

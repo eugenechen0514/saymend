@@ -9,11 +9,14 @@ public enum CLICommand: Equatable, Sendable {
     /// `presence`：`--presence <tag>`，這條 events 連線開著的期間宣告這個 tag
     case events(presence: String?, json: Bool)
     case version(json: Bool)
+    /// `text`：命令列上的文字（nil＝從 stdin 讀，與 macOS 的 `say` 相同）
+    case say(voice: String?, text: String?, json: Bool)
     case help
 
     public var json: Bool {
         switch self {
-        case .status(let j), .dictate(_, let j), .stop(let j), .cancel(let j), .events(_, let j), .version(let j): return j
+        case .status(let j), .dictate(_, let j), .stop(let j), .cancel(let j), .events(_, let j), .version(let j),
+             .say(_, _, let j): return j
         case .help: return false
         }
     }
@@ -38,6 +41,9 @@ public enum CLIArguments {
           events [--json] [--presence <tag>]
                                           長駐串流所有來源的狀態變化（含 presence 各 tag 的連線數）；
                                           --presence：連線開著的期間宣告這個 tag，tag 為 [a-z0-9_-]{1,32}
+          say [--json] [-v 語音] [文字…]   用「設定 › 朗讀」選的 provider 唸出文字，阻塞到唸完；
+                                          沒給文字就讀 stdin（同 macOS 的 say）。-v 是 macOS 的語音名稱，
+                                          只用在系統語音（雲端 provider 失敗而改用系統語音時也用它）
           --version [--json]              CLI／app／協定版本
 
         exit code：0 成功、1 一般錯誤、2 用法錯誤、3 app 未執行、4 忙碌／無可停的聽寫、
@@ -69,6 +75,9 @@ public enum CLIArguments {
             return .events(presence: try parseEvents(rest, fail: fail), json: json)
         case "dictate":
             return .dictate(try parseDictate(rest, fail: fail), json: json)
+        case "say":
+            let (voice, text) = try parseSay(rest, fail: fail)
+            return .say(voice: voice, text: text, json: json)
         default:
             throw fail("未知指令：\(first)")
         }
@@ -106,6 +115,42 @@ public enum CLIArguments {
             i += 1
         }
         return presence
+    }
+
+    /// `-v 語音`、`--voice 語音`、`--voice=語音`；`--` 之後全部是文字。其他以 `-` 開頭的參數一律拒絕
+    /// （macOS `say` 的 `-f`／`-o`／`-r` 等都不支援）。文字參數以空白連接；沒有文字參數回 nil。
+    private static func parseSay(_ args: [String], fail: (String) -> CLIUsageError) throws -> (String?, String?) {
+        var voice: String?
+        var words: [String] = []
+        var i = 0
+        var optionsEnded = false
+        while i < args.count {
+            let raw = args[i]
+            i += 1
+            if optionsEnded || !raw.hasPrefix("-") || raw == "-" {
+                words.append(raw)
+                continue
+            }
+            if raw == "--" {
+                optionsEnded = true
+                continue
+            }
+            if raw == "--json" { continue }
+            let value: String
+            if raw == "-v" || raw == "--voice" {
+                guard i < args.count else { throw fail("\(raw) 缺少語音名稱") }
+                value = args[i]
+                i += 1
+            } else if raw.hasPrefix("--voice=") {
+                value = String(raw.dropFirst("--voice=".count))
+            } else {
+                throw fail("未知選項：\(raw)（say 只支援 -v）")
+            }
+            guard voice == nil else { throw fail("語音只能指定一次") }
+            guard ControlSpeech.isValidVoice(value) else { throw fail("語音名稱不合法：\(value)") }
+            voice = value
+        }
+        return (voice, words.isEmpty ? nil : words.joined(separator: " "))
     }
 
     /// 數值選項同時接受 `--flag N` 與 `--flag=N`。

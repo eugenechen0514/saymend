@@ -7,9 +7,9 @@ import SaymendControl
 ///
 /// - `saymend …`：在 app 內執行同一份 `CLIRunner`（和 `saymend` CLI 是同一份程式碼，輸出與結束碼一致），
 ///   它經 `connectInProcess(origin:)` 接到控制介面——連線標著主機名稱，HUD 與歷史因此分得出遠端來源。
-/// - `say`：執行 `/usr/bin/say`，文字走 stdin。
+/// - `say`：交給朗讀服務（設定 › 朗讀選的 provider；雲端失敗時改用系統語音唸完）。
 ///
-/// client 中途斷線＝取消：`CLIRunner` 收到 interrupt（dictate 會請 app 丟棄這一段並關麥克風），`say` 被結束。
+/// client 中途斷線＝取消：`CLIRunner` 收到 interrupt（dictate 會請 app 丟棄這一段並關麥克風），朗讀停止。
 /// **紀錄只有指令名稱、字數與結束碼**，不含聽寫或朗讀的內容。
 public final class RemoteBridgeServer: @unchecked Sendable {
     public struct Configuration: Sendable {
@@ -18,6 +18,8 @@ public final class RemoteBridgeServer: @unchecked Sendable {
         public var origin: String
         public var appVersion: String
         public var sayPath: String
+        /// 朗讀服務（設定 › 朗讀選的 provider）；nil＝直接用 `sayPath` 的系統語音
+        public var speech: (any SpeechSpeaking)?
         /// 讀第一行請求的時限
         public var requestTimeout: Double
         /// client 斷線後等 app 確認取消聽寫的上限（同 CLI 收到 SIGINT）
@@ -27,12 +29,13 @@ public final class RemoteBridgeServer: @unchecked Sendable {
         public var maxSessions: Int
 
         public init(socketPath: String, origin: String, appVersion: String, sayPath: String = "/usr/bin/say",
-                    requestTimeout: Double = 10, interruptGrace: Double = CLIRunner.defaultInterruptGrace,
+                    speech: (any SpeechSpeaking)? = nil, requestTimeout: Double = 10, interruptGrace: Double = CLIRunner.defaultInterruptGrace,
                     maxSessions: Int = 16) {
             self.socketPath = socketPath
             self.origin = origin
             self.appVersion = appVersion
             self.sayPath = sayPath
+            self.speech = speech
             self.requestTimeout = requestTimeout
             self.interruptGrace = interruptGrace
             self.maxSessions = maxSessions
@@ -258,58 +261,49 @@ final class BridgeSession: @unchecked Sendable {
     // MARK: - say
 
     private func runSay(text: String, voice: String?) -> String {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: configuration.sayPath)
-        process.arguments = voice.map { ["-v", $0] } ?? []
-        let stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
-        process.standardInput = stdin
-        process.standardOutput = stdout
-        process.standardError = stderr
-        let exited = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in exited.signal() }
-        do {
-            try process.run()
-        } catch {
-            send(.err("saymend-remote: 無法執行 \(configuration.sayPath)：\(error.localizedDescription)\n"))
-            send(.exit(1))
-            return "無法執行 say"
-        }
-        setOnClientGone {
-            process.terminate()
-            DispatchQueue.global().asyncAfter(deadline: .now() + 3) {
-                if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        // 沒注入朗讀服務（測試、舊的呼叫端）時就是原本的行為：系統語音、`sayPath`
+        let speech = configuration.speech
+            ?? SpeechService(configuration: { SpeechConfiguration() }, system: SystemSayRunner(path: configuration.sayPath))
+        let result = SayResult()
+        let done = DispatchSemaphore(value: 0)
+        let task = Task.detached {
+            do {
+                result.set(.success(try await speech.speak(SpeakRequest(text: text, requestedVoice: voice))))
+            } catch {
+                result.set(.failure(error))
             }
+            done.signal()
         }
-        // 文字走 stdin（開頭是「-」的文字才不會被當成 `say` 的選項）；另開執行緒寫，免得卡住讀輸出。
-        // say 先結束（被取消、語音不存在）時寫入要回 EPIPE，不能對整個 app 送 SIGPIPE
-        _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-        let data = Data(text.utf8)
-        DispatchQueue.global().async {
-            try? stdin.fileHandleForWriting.write(contentsOf: data)
-            try? stdin.fileHandleForWriting.close()
-        }
-        let group = DispatchGroup()
-        for (pipe, isErr) in [(stdout, false), (stderr, true)] {
-            group.enter()
-            DispatchQueue.global().async { [weak self] in
-                var decoder = UTF8Chunker()
-                let handle = pipe.fileHandleForReading
-                while let chunk = try? handle.read(upToCount: 65536), !chunk.isEmpty {
-                    let text = decoder.feed(chunk)
-                    if !text.isEmpty { self?.send(isErr ? .err(text) : .out(text)) }
-                }
-                let rest = decoder.flush()
-                if !rest.isEmpty { self?.send(isErr ? .err(rest) : .out(rest)) }
-                group.leave()
-            }
-        }
-        exited.wait()
-        group.wait()
+        setOnClientGone { task.cancel() }
+        done.wait()
         if isClientGone { return "client 離開，已結束 say" }
-        // 被 signal 結束的行程照 shell 慣例回報 128+N
-        let code = process.terminationReason == .uncaughtSignal ? 128 + process.terminationStatus : process.terminationStatus
-        send(.exit(code))
-        return "exit \(code)"
+        switch result.get() {
+        case .success(let outcome)?:
+            if let reason = outcome.fallbackReason { send(.err("say: \(reason)，改用系統語音\n")) }
+            send(.exit(0))
+            return outcome.fallbackReason == nil ? "exit 0" : "exit 0（雲端失敗，改用系統語音）"
+        case .failure(SpeechError.sayFailed(let status, let message))? where status >= 0:
+            // 與直接執行 `say` 相同：它在 stderr 說的話、它的結束碼原樣帶回
+            if !message.isEmpty { send(.err(message + "\n")) }
+            send(.exit(status))
+            return "exit \(status)"
+        case .failure(let error)?:
+            let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            send(.err("say: \(message)\n"))
+            send(.exit(1))
+            return "exit 1"
+        case nil:
+            send(.exit(1))
+            return "exit 1"
+        }
+    }
+
+    /// 朗讀 Task 的結果（Task 與 session 執行緒之間交接）
+    private final class SayResult: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: Result<SpeakOutcome, Error>?
+        func set(_ v: Result<SpeakOutcome, Error>) { lock.lock(); value = v; lock.unlock() }
+        func get() -> Result<SpeakOutcome, Error>? { lock.lock(); defer { lock.unlock() }; return value }
     }
 
     // MARK: - 共用

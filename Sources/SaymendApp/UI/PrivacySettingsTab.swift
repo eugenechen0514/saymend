@@ -35,6 +35,7 @@ struct PrivacySettingsTab: View {
                 LabeledContent("送出的內容", value: "轉錄文字、本次聽寫的全文／選取文字、游標前後文、OCR 螢幕參考、詞彙表、前景 App 名稱、你的自訂規則與 per-app 追加規則")
                 Text("使用本地端點（Ollama／LM Studio／MLX）時，以上內容皆不出機器。")
                     .font(.caption).foregroundStyle(.secondary)
+                LabeledContent("朗讀", value: Self.speechDestination(settings))
             }
             Section("錄音") {
                 LabeledContent("錄音檔", value: "不儲存（預設且目前無此功能）")
@@ -77,6 +78,15 @@ struct PrivacySettingsTab: View {
     }
 
     /// 各模式的說明文字（何時截圖）
+    /// 朗讀的文字送到哪裡（設定 › 朗讀）
+    static func speechDestination(_ settings: AppSettings) -> String {
+        switch settings.ttsProviderKind {
+        case .system: return "本機（macOS say），不出機器"
+        case .minimax: return "MiniMax（\(settings.ttsMiniMaxHost)）——朗讀的文字會上傳"
+        case .openAICompat: return "OpenAI compatible（\(settings.ttsOpenAIBaseURL)）——朗讀的文字會上傳"
+        }
+    }
+
     private static func modeDescription(_ mode: OCRContextMode) -> String {
         switch mode {
         case .off:

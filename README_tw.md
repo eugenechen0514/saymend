@@ -40,10 +40,11 @@ macOS 語音輸入工具：說完即成稿，改稿用嘴不用滑鼠（M1 為�
 - **OCR 螢幕語境（M4）**：小區域截圖＋Vision 本地辨識入 LLM 語境（需螢幕錄製權限，選配）。設定可選「關閉」「僅備援」（AX 讀不到欄位時才用）或「一律附加」（AX 讀得到也同時附上）。
 - **聽寫歷史（M4）**：SQLite 記錄 session／轉錄／結果，設定頁回查複製；可關閉、可設保留天數。
 - **可選核心模式（M5）**：4 內建模式（純聽寫整理／逐字稿／可回答・助理／精簡+正式改寫）＋自訂模式 CRUD；選單列快速切換、per-app 綁定、全域預設。解析優先序：本次聽寫 > per-app > 全域 > 內建。
+- **朗讀**：設定頁「朗讀」選文字轉語音的 provider：系統語音（macOS `say`）、MiniMax，或 OpenAI compatible（例如 OpenRouter）；可試聽。雲端失敗時改用系統語音唸完並在 HUD 提示。`saymend say` 與遠端的 `say` 都用這個設定。
 
 ## 搭配 Claude Code（saymend-voice）
 
-Saymend 可以當 Claude Code 的語音輸入：搭配 macOS 的 `say` 朗讀回覆，組成「說話 → 送進 Claude Code → 朗讀回覆」的流程，靠的是 Saymend 的本機控制介面與 `saymend` CLI（契約見 [docs/control-interface_tw.md](docs/control-interface_tw.md)）。Claude Code 那一側的 mod、安裝方式與完整說明請見 [`saymend-voice`](https://github.com/eugenechen0514/claude-code-mods/tree/main/mods/saymend-voice)。
+Saymend 可以當 Claude Code 的語音輸入，也負責朗讀回覆（`saymend say`，用「設定 › 朗讀」選的系統語音、MiniMax 或 OpenAI compatible），組成「說話 → 送進 Claude Code → 朗讀回覆」的流程，靠的是 Saymend 的本機控制介面與 `saymend` CLI（契約見 [docs/control-interface_tw.md](docs/control-interface_tw.md)）。Claude Code 那一側的 mod、安裝方式與完整說明請見 [`saymend-voice`](https://github.com/eugenechen0514/claude-code-mods/tree/main/mods/saymend-voice)。
 
 ## 核心模式與安全邊界
 

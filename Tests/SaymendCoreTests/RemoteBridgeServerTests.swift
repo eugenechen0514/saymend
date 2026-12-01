@@ -117,7 +117,8 @@ final class BridgeHarness {
     let bridge: RemoteBridgeServer
     let logs = LockedLines()
 
-    init(origin: String = "devbox", sayScript: String? = nil, interruptGrace: Double = 2, maxSessions: Int = 16) throws {
+    init(origin: String = "devbox", sayScript: String? = nil, speech: (any SpeechSpeaking)? = nil,
+         interruptGrace: Double = 2, maxSessions: Int = 16) throws {
         dir = RemoteTestPaths.makeDir("srb")
         bridgeSocket = dir + "/remote/h.sock"
         cli = makeCLI()
@@ -135,7 +136,7 @@ final class BridgeHarness {
         let control = self.control
         bridge = RemoteBridgeServer(
             configuration: .init(socketPath: bridgeSocket, origin: origin, appVersion: "9.9.9", sayPath: sayPath,
-                                 interruptGrace: interruptGrace, maxSessions: maxSessions),
+                                 speech: speech, interruptGrace: interruptGrace, maxSessions: maxSessions),
             connectControl: { try control.connectInProcess(origin: $0) },
             log: { logs.append($0) })
         try bridge.start()
@@ -288,6 +289,41 @@ final class BridgeHarness {
         #expect(h.logs.lines == ["say（15 字） → exit 0"], "紀錄只有字數，不含朗讀內容")
     }
 
+    /// 朗讀走設定選的 provider：語音原樣交給朗讀服務、允許退回；退回時多一個 err frame，仍 exit 0
+    @Test func sayGoesThroughTheSpeechServiceAndReportsFallback() async throws {
+        let speech = FakeSpeech()
+        speech.outcome = SpeakOutcome(provider: .minimax, fallbackReason: "MiniMax：餘額不足（1008）")
+        let h = try BridgeHarness(speech: speech)
+        defer { h.shutdown() }
+        let c = try h.send(#"{"v":1,"cmd":"say","voice":"Meijia","text":"你好"}"#)
+        #expect(await remoteWaitUntil { c.ended })
+        #expect(DecodedFrame.decode(c.lines) == [.err("say: MiniMax：餘額不足（1008），改用系統語音\n"), .exit(0)])
+        #expect(speech.requests == [SpeakRequest(text: "你好", requestedVoice: "Meijia", allowFallback: true)])
+        #expect(h.logs.lines == ["say（2 字） → exit 0（雲端失敗，改用系統語音）"])
+    }
+
+    @Test func sayFailureIsExit1WithTheReason() async throws {
+        let speech = FakeSpeech()
+        speech.error = SpeechError.fallbackFailed(primary: "MiniMax：逾時", fallback: "say 失敗（exit 1）")
+        let h = try BridgeHarness(speech: speech)
+        defer { h.shutdown() }
+        let c = try h.send(#"{"v":1,"cmd":"say","text":"你好"}"#)
+        #expect(await remoteWaitUntil { c.ended })
+        #expect(DecodedFrame.decode(c.lines) == [.err("say: MiniMax：逾時；改用系統語音也失敗：say 失敗（exit 1）\n"), .exit(1)])
+    }
+
+    @Test func clientDisconnectCancelsTheSpeechService() async throws {
+        let speech = FakeSpeech()
+        speech.hold = true
+        let h = try BridgeHarness(speech: speech)
+        defer { h.shutdown() }
+        let c = try h.send(#"{"v":1,"cmd":"say","text":"很長的一段話"}"#)
+        #expect(await remoteWaitUntil { !speech.requests.isEmpty })
+        c.disconnect()
+        #expect(await remoteWaitUntil { speech.cancelled == 1 })
+        #expect(await remoteWaitUntil { h.logs.lines == ["say（6 字） → client 離開，已結束 say"] })
+    }
+
     @Test func clientDisconnectStopsSay() async throws {
         let dir = RemoteTestPaths.makeDir("srs")
         defer { try? FileManager.default.removeItem(atPath: dir) }
@@ -424,6 +460,30 @@ final class BridgeHarness {
         #expect(say.process.terminationStatus == 0)
         #expect(try String(contentsOfFile: dir + "/say.args", encoding: .utf8) == "-v Meijia\n")
         #expect(try String(contentsOfFile: dir + "/say.text", encoding: .utf8) == "測試一下")
+    }
+
+    /// `bin/saymend say …` 與 `bin/say …` 相同（mod 沒設 speaker 時用這個）
+    @Test func saymendSayFromTheClient() async throws {
+        let dir = RemoteTestPaths.makeDir("srs")
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let h = try BridgeHarness(sayScript: """
+            #!/bin/sh
+            echo "$@" > "\(dir)/say.args"
+            cat > "\(dir)/say.text"
+            """)
+        defer { h.shutdown() }
+        let bin = try installClient(in: dir)
+        let say = try ChildProcess(bin + "/saymend", ["say", "-v", "Meijia"], env: env(socket: h.bridgeSocket), stdin: "測試一下")
+        #expect(await say.exited())
+        #expect(say.process.terminationStatus == 0)
+        #expect(try String(contentsOfFile: dir + "/say.args", encoding: .utf8) == "-v Meijia\n")
+        #expect(try String(contentsOfFile: dir + "/say.text", encoding: .utf8) == "測試一下")
+
+        // 連不上 Mac：照 saymend CLI 的契約回 exit 3
+        let nowhere = try ChildProcess(bin + "/saymend", ["say"], env: env(socket: dir + "/nowhere.sock"), stdin: "測試")
+        #expect(await nowhere.exited())
+        #expect(nowhere.process.terminationStatus == 3)
+        #expect(nowhere.stderr.contains("連不上 Mac"))
     }
 
     /// 連不上 Mac：exit 3、status 帶 message、其他帶 code unreachable（mod 依賴這個形狀）

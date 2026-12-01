@@ -73,6 +73,9 @@ public enum OCRContextMode: String, CaseIterable, Codable, Sendable {
 public final class AppSettings: @unchecked Sendable {
     public static let apiKeyKey = "openaiCompatAPIKey"
     public static let whisperAPIKeyKey = "whisperAPIKey"   // 與 LLM key 分離：可能是不同服務
+    /// 朗讀的 API key：與 LLM、Whisper 的分開存（可能是不同服務）
+    public static let ttsMiniMaxAPIKeyKey = "ttsMiniMaxAPIKey"
+    public static let ttsOpenAIAPIKeyKey = "ttsOpenAICompatAPIKey"
 
     private enum K {
         static let hotkey = "hotkey"
@@ -84,6 +87,19 @@ public final class AppSettings: @unchecked Sendable {
         static let styleRulesOverride = "styleRulesOverride"
         static let historyEnabled = "historyEnabled"
         static let remoteHosts = "remoteHosts"
+        // 朗讀（設定 › 朗讀）
+        static let ttsProviderKind = "ttsProviderKind"
+        static let ttsSystemVoice = "ttsSystemVoice"
+        static let ttsMiniMaxHost = "ttsMiniMaxHost"
+        static let ttsMiniMaxModel = "ttsMiniMaxModel"
+        static let ttsMiniMaxVoiceID = "ttsMiniMaxVoiceID"
+        static let ttsMiniMaxSpeed = "ttsMiniMaxSpeed"
+        static let ttsOpenAIBaseURL = "ttsOpenAIBaseURL"
+        static let ttsOpenAIModel = "ttsOpenAIModel"
+        static let ttsOpenAIVoice = "ttsOpenAIVoice"
+        static let ttsOpenAISpeed = "ttsOpenAISpeed"
+        static let ttsOpenAIInstructions = "ttsOpenAIInstructions"
+        static let ttsRequestTimeout = "ttsRequestTimeout"
         static let historyRetentionDays = "historyRetentionDays"
         static let ocrContextMode = "ocrContextMode"
         // 舊版布林開關的 key：只讀不寫，用來把既有使用者的選擇遷移成 `ocrContextMode`。
@@ -534,5 +550,103 @@ public final class AppSettings: @unchecked Sendable {
             return (try? JSONDecoder().decode([RemoteHost].self, from: data)) ?? []
         }
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: K.remoteHosts) }
+    }
+
+    // MARK: - 朗讀（設定 › 朗讀）
+
+    public var ttsProviderKind: TTSProviderKind {
+        get { defaults.string(forKey: K.ttsProviderKind).flatMap(TTSProviderKind.init(rawValue:)) ?? .system }
+        set { defaults.set(newValue.rawValue, forKey: K.ttsProviderKind) }
+    }
+
+    /// 系統語音名稱（`say -v` 的值）；空字串＝系統預設
+    public var ttsSystemVoice: String {
+        get { defaults.string(forKey: K.ttsSystemVoice) ?? "" }
+        set { defaults.set(newValue, forKey: K.ttsSystemVoice) }
+    }
+
+    public var ttsMiniMaxHost: String {
+        get { defaults.string(forKey: K.ttsMiniMaxHost) ?? MiniMaxSpeechConfig.defaultHost }
+        set { defaults.set(newValue, forKey: K.ttsMiniMaxHost) }
+    }
+
+    public var ttsMiniMaxModel: String {
+        get { defaults.string(forKey: K.ttsMiniMaxModel) ?? MiniMaxSpeechConfig.defaultModel }
+        set { defaults.set(newValue, forKey: K.ttsMiniMaxModel) }
+    }
+
+    public var ttsMiniMaxVoiceID: String {
+        get { defaults.string(forKey: K.ttsMiniMaxVoiceID) ?? MiniMaxSpeechConfig.defaultVoiceID }
+        set { defaults.set(newValue, forKey: K.ttsMiniMaxVoiceID) }
+    }
+
+    public var ttsMiniMaxSpeed: Double {
+        get { readDouble(K.ttsMiniMaxSpeed, default: 1, in: 0.5...2) }
+        set { defaults.set(newValue, forKey: K.ttsMiniMaxSpeed) }
+    }
+
+    public var ttsMiniMaxAPIKey: String? {
+        get { try? secrets.get(forKey: Self.ttsMiniMaxAPIKeyKey) }
+        set { storeSecret(newValue, forKey: Self.ttsMiniMaxAPIKeyKey) }
+    }
+
+    public var ttsOpenAIBaseURL: String {
+        get { defaults.string(forKey: K.ttsOpenAIBaseURL) ?? OpenAISpeechConfig.defaultBaseURL }
+        set { defaults.set(newValue, forKey: K.ttsOpenAIBaseURL) }
+    }
+
+    public var ttsOpenAIModel: String {
+        get { defaults.string(forKey: K.ttsOpenAIModel) ?? OpenAISpeechConfig.defaultModel }
+        set { defaults.set(newValue, forKey: K.ttsOpenAIModel) }
+    }
+
+    public var ttsOpenAIVoice: String {
+        get { defaults.string(forKey: K.ttsOpenAIVoice) ?? OpenAISpeechConfig.defaultVoice }
+        set { defaults.set(newValue, forKey: K.ttsOpenAIVoice) }
+    }
+
+    public var ttsOpenAISpeed: Double {
+        get { readDouble(K.ttsOpenAISpeed, default: 1, in: 0.25...4) }
+        set { defaults.set(newValue, forKey: K.ttsOpenAISpeed) }
+    }
+
+    /// 語氣說明（`instructions`）；空字串＝不送
+    public var ttsOpenAIInstructions: String {
+        get { defaults.string(forKey: K.ttsOpenAIInstructions) ?? "" }
+        set { defaults.set(newValue, forKey: K.ttsOpenAIInstructions) }
+    }
+
+    public var ttsOpenAIAPIKey: String? {
+        get { try? secrets.get(forKey: Self.ttsOpenAIAPIKeyKey) }
+        set { storeSecret(newValue, forKey: Self.ttsOpenAIAPIKeyKey) }
+    }
+
+    /// 雲端每一段合成的逾時（秒），範圍同其他 provider 的逾時
+    public var ttsRequestTimeout: TimeInterval {
+        get { readTimeout(K.ttsRequestTimeout, default: 30) }
+        set { defaults.set(newValue, forKey: K.ttsRequestTimeout) }
+    }
+
+    /// 一次朗讀要用的全部設定（朗讀時現取）
+    public func speechConfiguration() -> SpeechConfiguration {
+        let voice = ttsSystemVoice.trimmingCharacters(in: .whitespacesAndNewlines)
+        return SpeechConfiguration(
+            kind: ttsProviderKind,
+            systemVoice: voice.isEmpty ? nil : voice,
+            miniMax: MiniMaxSpeechConfig(host: ttsMiniMaxHost, apiKey: ttsMiniMaxAPIKey, model: ttsMiniMaxModel,
+                                         voiceID: ttsMiniMaxVoiceID, speed: ttsMiniMaxSpeed),
+            openAI: OpenAISpeechConfig(baseURL: ttsOpenAIBaseURL, apiKey: ttsOpenAIAPIKey, model: ttsOpenAIModel,
+                                       voice: ttsOpenAIVoice, speed: ttsOpenAISpeed,
+                                       instructions: ttsOpenAIInstructions),
+            requestTimeout: ttsRequestTimeout)
+    }
+
+    /// 空字串＝刪掉（同 LLM／Whisper 的 key）
+    private func storeSecret(_ value: String?, forKey key: String) {
+        if let v = value, !v.isEmpty {
+            try? secrets.set(v, forKey: key)
+        } else {
+            try? secrets.delete(forKey: key)
+        }
     }
 }

@@ -10,7 +10,7 @@ Remote  Claude Code (mod) ──▶ ~/.saymend-remote/bin/saymend, bin/say (clie
                                   ▼
         ═══════════════ ssh -R (set up by Saymend.app, reconnects on drop) ═══════════════
                                   ▼
-Mac     Saymend.app: one bridge socket per host ──▶ control interface (same as the saymend CLI), /usr/bin/say
+Mac     Saymend.app: one bridge socket per host ──▶ control interface (same as the saymend CLI), reading aloud (Settings › 朗讀)
 ```
 
 Connecting, installing the client, and reconnecting are all managed in Saymend.app under **Settings › Remote** (遠端). The Mac side no longer needs python3 or a terminal window.
@@ -45,7 +45,7 @@ Requirements:
 
 - Client location: `~/.saymend-remote/bin/saymend` and `~/.saymend-remote/bin/say`. Both are symlinks to the same `~/.saymend-remote/saymend_remote.py`.
   - `saymend …`: arguments go unchanged to the Mac's `saymend` CLI; stdout, stderr and the exit code come back unchanged (output contract: [control-interface.md](control-interface.md)).
-  - `say [-v voice] [text]`: reads stdin when no text is given (same as macOS `say`).
+  - `say [-v voice] [text]`: reads stdin when no text is given (same as macOS `say`), and speaks with the provider chosen in Settings › 朗讀 (Read aloud) on the Mac. `saymend say …` does the same (the mod uses it when `speaker` isn't set), except that when the Mac can't be reached it exits 3, following the `saymend` CLI contract.
 - When the Mac can't be reached (remote connection off, SSH dropped), the client exits 3:
   - `status --json` prints `{"v":1,"app":"not_running","message":"連不上 Mac：…"}`.
   - Other `--json` commands print `{"v":1,"type":"error","code":"unreachable","message":"…"}`.
@@ -105,7 +105,7 @@ Any other subcommand or argument is rejected and never reaches the control inter
   2. The origin tag can't be spoofed: the connection carries the host name, which is how the HUD and History can label remote sources. Running the helper would need either a wire-protocol extension that lets an external process declare its own origin (spoofable), or pid matching.
   3. No extra process to start, and no dependence on the helper being present in the bundle.
   4. Cancelling reuses an already-tested path: client disconnect → `CLIRunner.interrupt()`. For dictate this asks the app to cancel on the same connection, just like the CLI on SIGINT. If the app doesn't confirm within 2 seconds, the control connection is cut, and the app cancels because of the disconnect.
-  - `say` still runs `/usr/bin/say` (text via stdin), so voices and behaviour match macOS `say` exactly. On client disconnect it gets SIGTERM, then SIGKILL after 3 seconds.
+  - `say` goes to the app's speech service (`SpeechService`, shared with `saymend say`), which uses the provider chosen in Settings › 朗讀 (Read aloud). With the system voice it runs `/usr/bin/say` (text via stdin), so voices and behaviour match macOS `say`, and a failure brings back `say`'s stderr and exit code. When a cloud provider fails, the system voice reads the rest, an extra `{"err":"say: <reason>，改用系統語音\n"}` frame is sent, and it still exits 0. Client disconnect = cancel: playback stops, HTTP requests are cancelled, and the `say` process gets SIGTERM, then SIGKILL after 3 seconds.
 - **ssh commands** (`<common>` is `-o BatchMode=yes -o ConnectTimeout=15 -o ControlMaster=no`, plus `-p` / `-l` for manual hosts):
   - Install: `ssh <common> -- <host> "sh -c '<install steps>'"`, with the client file sent on stdin. The install steps (`RemoteClientInstall.installScript`): create the 0700 directory, write the client, create the two symlinks, remove a leftover `bridge.sock`, and report `$HOME` or a missing python3.
   - Forward: `ssh <common> -o ControlPath=none -N -T -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -R <remote home>/.saymend-remote/bridge.sock:<local socket> -- <host>`
