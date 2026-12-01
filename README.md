@@ -40,10 +40,11 @@ Packaging also puts the `saymend` CLI into `Saymend.app/Contents/Helpers/` and c
 - **OCR screen context (M4)**: a small-region screenshot recognized on-device by Vision and added to the LLM context (requires Screen Recording permission; optional). Settings offer "關閉" (Off), "僅備援" (Fallback only — used only when AX can't read the field), or "一律附加" (Always attach — attached even when AX can read the field).
 - **Dictation history (M4)**: SQLite records sessions / transcripts / results, which you can review and copy in Settings; it can be turned off, and the retention period (in days) is configurable.
 - **Selectable core modes (M5)**: 4 built-in modes (plain dictation cleanup / verbatim transcript / answering assistant / concise + formal rewrite) plus create/edit/delete for custom modes; quick switching from the menu bar, per-app binding, and a global default. Resolution priority: this dictation > per-app > global > built-in.
+- **Reading aloud**: the 「朗讀」 (Read aloud) settings tab picks the text-to-speech provider: the system voice (macOS `say`), MiniMax, or an OpenAI-compatible service (for example OpenRouter), with a preview button. When a cloud provider fails, the system voice finishes reading and the HUD shows why. `saymend say` and `say` from remote hosts both use this setting.
 
 ## With Claude Code (saymend-voice)
 
-Saymend can serve as voice input for Claude Code: paired with macOS `say` reading the replies aloud, it forms a "speak → send to Claude Code → read the reply aloud" flow, built on Saymend's local control interface and the `saymend` CLI (see the contract in [docs/control-interface.md](docs/control-interface.md)). For the Claude Code mod, how to install it, and full details, see [`saymend-voice`](https://github.com/eugenechen0514/claude-code-mods/tree/main/mods/saymend-voice).
+Saymend can serve as voice input for Claude Code and also reads the replies aloud (`saymend say`, using the system voice, MiniMax or an OpenAI-compatible service as chosen in Settings › 朗讀, Read aloud); together they form a "speak → send to Claude Code → read the reply aloud" flow, built on Saymend's local control interface and the `saymend` CLI (see the contract in [docs/control-interface.md](docs/control-interface.md)). For the Claude Code mod, how to install it, and full details, see [`saymend-voice`](https://github.com/eugenechen0514/claude-code-mods/tree/main/mods/saymend-voice).
 
 ## Core modes and safety boundaries
 

@@ -4,7 +4,8 @@
 這個檔案由 Saymend.app（設定 › 遠端）安裝到遠端的 ~/.saymend-remote/，並建立兩個 symlink：
 
     bin/saymend   參數原樣交給 Mac 上的 saymend CLI，stdout／stderr／結束碼原樣帶回。
-    bin/say       `say [-v 語音] [文字]`：文字交給 Mac 的 `say`；沒給文字就讀 stdin（與 macOS 的 `say` 相同）。
+    bin/say       `say [-v 語音] [文字]`：文字交給 Mac 朗讀（「設定 › 朗讀」選的 provider）；沒給文字就讀 stdin
+                  （與 macOS 的 `say` 相同）。`bin/saymend say …` 也一樣。
 
 Mac 那一側的橋接在 Saymend.app 裡；它經 `ssh -R` 把遠端的 ~/.saymend-remote/bridge.sock 接回 Mac。
 
@@ -95,6 +96,10 @@ def exchange(request: dict) -> int | str:
 
 def client_saymend(args: list[str]) -> int:
     """遠端的 `saymend`：行為照 saymend CLI 的輸出契約（v1）。"""
+    if args[:1] == ['say']:
+        # `saymend say …` 與 `say …` 相同（走橋接的 say，用 Mac 上「設定 › 朗讀」選的 provider）。
+        # 連不上 Mac 時照 saymend CLI 的契約回 exit 3。
+        return client_say([a for a in args[1:] if a != '--json'], unreachable_code=3)
     outcome = exchange({'v': PROTOCOL, 'cmd': 'saymend', 'args': args})
     if isinstance(outcome, int):
         return outcome
@@ -113,7 +118,7 @@ def client_saymend(args: list[str]) -> int:
     return 3
 
 
-def client_say(args: list[str]) -> int:
+def client_say(args: list[str], unreachable_code: int = 1) -> int:
     """遠端的 `say`：`say [-v 語音] [文字…]`，沒給文字就讀 stdin。"""
     voice: str | None = None
     words: list[str] = []
@@ -151,7 +156,7 @@ def client_say(args: list[str]) -> int:
     if isinstance(outcome, str):
         sys.stderr.write(f'say: {outcome}\n')
 
-        return 1
+        return unreachable_code
 
     return outcome
 

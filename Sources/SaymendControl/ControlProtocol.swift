@@ -86,6 +86,20 @@ public enum ControlPresence {
     }
 }
 
+/// 朗讀（`say`）的共用規則：控制介面、CLI 與遠端橋接用同一份，才不會各自放行不同的東西。
+public enum ControlSpeech {
+    /// 一次朗讀最多幾個字元，超過就截掉
+    public static let maxCharacters = 8000
+
+    /// 系統語音名稱：字母、數字、底線、空白與 `.()-`，1～64 字，不能以 `-` 開頭（才不會被 `say` 當成選項）。
+    public static func isValidVoice(_ voice: String) -> Bool {
+        guard (1...64).contains(voice.count), !voice.hasPrefix("-") else { return false }
+        return voice.unicodeScalars.allSatisfy { s in
+            CharacterSet.alphanumerics.contains(s) || " _.()-".unicodeScalars.contains(s)
+        }
+    }
+}
+
 /// CLI 的 exit code（契約 v1）。
 public enum ControlExitCode {
     public static let success: Int32 = 0
@@ -182,6 +196,8 @@ public enum ControlRequest: Equatable, Sendable {
     case cancel
     /// `presence`：這條連線宣告的 tag（nil＝不宣告，不計入任何 tag）
     case events(presence: String?)
+    /// 朗讀：`voice` 是 macOS 的語音名稱（只用在系統語音與退回；nil＝照設定）。連線斷了＝停止朗讀
+    case say(text: String, voice: String?)
 
     public enum DecodeError: Error, Equatable {
         case malformed(String)
@@ -198,6 +214,10 @@ public enum ControlRequest: Equatable, Sendable {
         case .events(let presence):
             line.set("cmd", .string("events"))
             if let presence { line.set("presence", .string(presence)) }
+        case .say(let text, let voice):
+            line.set("cmd", .string("say"))
+            line.set("text", .string(text))
+            line.set("voice", voice.map { .string($0) } ?? .null)
         case .dictate(let o):
             line.set("cmd", .string("dictate"))
             line.set("maxSeconds", .double(o.maxSeconds))
@@ -228,6 +248,17 @@ public enum ControlRequest: Equatable, Sendable {
                 return .events(presence: tag)
             default: throw DecodeError.malformed("presence 不是字串")
             }
+        case "say":
+            guard let text = line["text"]?.stringValue else { throw DecodeError.malformed("text 必須是字串") }
+            switch line["voice"] {
+            case nil, .null?:
+                return .say(text: String(text.prefix(ControlSpeech.maxCharacters)), voice: nil)
+            case .string(let voice)?:
+                guard ControlSpeech.isValidVoice(voice) else { throw DecodeError.malformed("語音名稱不合法") }
+                return .say(text: String(text.prefix(ControlSpeech.maxCharacters)), voice: voice)
+            default:
+                throw DecodeError.malformed("voice 不是字串")
+            }
         case "dictate":
             var o = DictateOptions()
             if let x = line["maxSeconds"] { guard let d = x.doubleValue else { throw DecodeError.malformed("maxSeconds 不是數字") }; o.maxSeconds = d }
@@ -254,6 +285,8 @@ public enum ControlMessage: Equatable, Sendable {
     case state(state: ControlState, source: ControlSource?, presence: ControlPresence.Counts?, at: Date)
     /// `stop`／`cancel` 成功
     case ok
+    /// `say` 唸完。`provider`：設定選的 provider；`fallback`：雲端失敗、改用系統語音唸完時的原因
+    case spoken(provider: String, fallback: String?)
     case error(code: ControlErrorCode, message: String)
 
     public func jsonLine() -> JSONLine {
@@ -287,6 +320,10 @@ public enum ControlMessage: Equatable, Sendable {
             line.set("at", .string(ControlTimestamp.format(at)))
         case .ok:
             line.set("type", .string("ok"))
+        case .spoken(let provider, let fallback):
+            line.set("type", .string("spoken"))
+            line.set("provider", .string(provider))
+            line.set("fallback", fallback.map { .string($0) } ?? .null)
         case .error(let code, let message):
             line.set("type", .string("error"))
             line.set("code", .string(code.rawValue))
@@ -340,6 +377,14 @@ public enum ControlMessage: Equatable, Sendable {
                           presence: try ControlPresence.decode(line["presence"]), at: at)
         case "ok":
             return .ok
+        case "spoken":
+            let fallback: String?
+            switch line["fallback"] {
+            case nil, .null?: fallback = nil
+            case .string(let s)?: fallback = s
+            default: throw ControlRequest.DecodeError.malformed("fallback 不是字串")
+            }
+            return .spoken(provider: try str("provider"), fallback: fallback)
         case "error":
             let code = ControlErrorCode(rawValue: try str("code")) ?? .general   // 未知碼＝一般錯誤，不讓新版 app 的新碼炸掉舊 CLI
             return .error(code: code, message: (line["message"]?.stringValue) ?? "")
@@ -351,7 +396,7 @@ public enum ControlMessage: Equatable, Sendable {
     /// 這則訊息之後 app 端會關閉連線（一次性請求的回覆、dictate 的終局）。
     public var isTerminal: Bool {
         switch self {
-        case .status, .version, .final, .ok, .error: return true
+        case .status, .version, .final, .ok, .spoken, .error: return true
         case .started, .partial, .state: return false
         }
     }

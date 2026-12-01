@@ -10,7 +10,7 @@ Claude Code 跑在用 SSH 連過去的主機上（Linux 也可以）時，saymen
                                   ▼
        ════════════════ ssh -R（由 Saymend.app 建立、斷線重連）════════════════
                                   ▼
-Mac    Saymend.app：每台主機一個橋接 socket ──▶ 控制介面（同 saymend CLI）、/usr/bin/say
+Mac    Saymend.app：每台主機一個橋接 socket ──▶ 控制介面（同 saymend CLI）、朗讀（設定 › 朗讀）
 ```
 
 連線、安裝 client 與斷線重連都由 Saymend.app 的「設定 › 遠端」管理，Mac 這一側不需要 python3，也不用開終端機。
@@ -45,7 +45,7 @@ Mac    Saymend.app：每台主機一個橋接 socket ──▶ 控制介面（�
 
 - 遠端 client 的位置：`~/.saymend-remote/bin/saymend`、`~/.saymend-remote/bin/say`。兩個都是 symlink，指向同一支 `~/.saymend-remote/saymend_remote.py`。
   - `saymend …`：參數原樣轉給 Mac 的 `saymend` CLI，stdout、stderr 與結束碼原樣帶回（輸出契約見 [control-interface_tw.md](control-interface_tw.md)）。
-  - `say [-v 語音] [文字]`：沒給文字就讀 stdin（與 macOS 的 `say` 相同）。
+  - `say [-v 語音] [文字]`：沒給文字就讀 stdin（與 macOS 的 `say` 相同）。用 Mac 上「設定 › 朗讀」選的 provider 唸。`saymend say …` 也一樣（給 mod 沒設 `speaker` 時用），只是連不上 Mac 時照 `saymend` CLI 的契約回 exit 3。
 - 連不上 Mac 時（遠端連線沒開、SSH 中斷），client 回 exit 3：
   - `status --json` 印 `{"v":1,"app":"not_running","message":"連不上 Mac：…"}`。
   - 其他 `--json` 指令印 `{"v":1,"type":"error","code":"unreachable","message":"…"}`。
@@ -103,7 +103,7 @@ client 的原始檔是這個 repo 的 `Resources/remote/saymend_remote.py`，打
   2. 來源標記無從偽造：連線帶著主機名稱，HUD 與歷史因此標得出遠端來源。若改成執行 helper，要嘛擴充線上協定讓外部行程自報來源（可偽造），要嘛靠 pid 對應。
   3. 不必另起行程，也不依賴 bundle 裡一定有 helper。
   4. 取消走同一條已驗證的路：client 斷線 → `CLIRunner.interrupt()`（dictate 會在同一條連線上請 app 取消，同 CLI 收到 SIGINT）→ 2 秒內沒確認就切斷控制連線，app 也會因斷線取消。
-  - `say` 仍執行 `/usr/bin/say`（文字走 stdin），語音與行為和 macOS 的 `say` 完全一致。client 斷線時先 SIGTERM，3 秒後 SIGKILL。
+  - `say` 交給 app 的朗讀服務（`SpeechService`，與 `saymend say` 同一份）：用「設定 › 朗讀」選的 provider。選系統語音時執行 `/usr/bin/say`（文字走 stdin），語音與行為和 macOS 的 `say` 一致，失敗時帶回 `say` 的 stderr 與結束碼。雲端 provider 失敗時改用系統語音唸完，多一個 `{"err":"say: <原因>，改用系統語音\n"}`，仍 exit 0。client 斷線＝取消：播放停止、HTTP 請求取消，`say` 行程先 SIGTERM，3 秒後 SIGKILL。
 - **ssh 指令**（`<共同>` 是 `-o BatchMode=yes -o ConnectTimeout=15 -o ControlMaster=no`，手動主機再加 `-p`／`-l`）：
   - 裝 client：`ssh <共同> -- <主機> "sh -c '<安裝步驟>'"`，client 檔從 stdin 送進去。安裝步驟（`RemoteClientInstall.installScript`）：建 0700 資料夾、寫入 client、建兩個 symlink、清掉上次留下的 `bridge.sock`、回報 `$HOME` 或缺 python3。
   - 轉發：`ssh <共同> -o ControlPath=none -N -T -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -R <遠端家目錄>/.saymend-remote/bridge.sock:<本機 socket> -- <主機>`

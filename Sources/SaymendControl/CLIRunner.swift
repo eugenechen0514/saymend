@@ -25,6 +25,8 @@ public final class CLIRunner {
     private let connect: (String) throws -> Int32
     private let terminate: (Int32) -> Void
     private let interruptGrace: Double
+    /// `say` 沒給文字時讀的輸入（預設讀完整個 stdin）
+    private let readInput: () -> String
 
     private let lock = NSLock()
     /// 進行中 dictate 的 socket；訊號處理器用它送 cancel
@@ -37,8 +39,12 @@ public final class CLIRunner {
     public init(socketPath: String, output: Output, cliVersion: String,
                 connect: @escaping (String) throws -> Int32 = { try UnixSocket.connect(path: $0) },
                 terminate: @escaping (Int32) -> Void = { exit($0) },
-                interruptGrace: Double = CLIRunner.defaultInterruptGrace) {
+                interruptGrace: Double = CLIRunner.defaultInterruptGrace,
+                readInput: @escaping () -> String = {
+                    String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+                }) {
         self.socketPath = socketPath
+        self.readInput = readInput
         self.interruptGrace = interruptGrace
         self.output = output
         self.cliVersion = cliVersion
@@ -67,6 +73,7 @@ public final class CLIRunner {
         case .cancel(let json): return runSimple(.cancel, json: json)
         case .events(let presence, let json): return runEvents(presence: presence, json: json)
         case .dictate(let options, let json): return runDictate(options, json: json)
+        case .say(let voice, let text, let json): return runSay(voice: voice, text: text, json: json)
         }
     }
 
@@ -255,6 +262,35 @@ public final class CLIRunner {
                 return ControlExitCode.success
             case .error(let code, let msg):
                 if isInterrupted { emitError(.cancelled, "已取消", json: json); return ControlExitCode.cancelled }
+                emitError(code, msg, json: json)
+                return code.exitCode
+            default:
+                continue
+            }
+        }
+    }
+
+    /// 阻塞到唸完。被 SIGINT／SIGTERM 結束時連線跟著關閉，app 就停止朗讀（`interrupt()` 直接 exit 5）。
+    /// 唸完之前沒有時限：長文要唸好幾分鐘。
+    private func runSay(voice: String?, text: String?, json: Bool) -> Int32 {
+        let words = text ?? readInput()
+        let fd: Int32
+        do { fd = try connect(socketPath) } catch { return connectFailure(error, json: json) }
+        defer { close(fd) }
+        let request = ControlRequest.say(text: String(words.prefix(ControlSpeech.maxCharacters)), voice: voice)
+        guard UnixSocket.writeLine(fd, request.encoded()) else { return lostApp(json: json) }
+        let reader = LineReader(fd: fd)
+        while true {
+            let line: String?
+            do { line = try reader.next() } catch { return lostApp(json: json) }
+            guard let line else { return lostApp(json: json) }
+            guard let message = try? ControlMessage.decode(line) else { continue }
+            switch message {
+            case .spoken(_, let fallback):
+                if let fallback { output.err("saymend: \(fallback)，改用系統語音") }
+                if json { output.out(message.encoded()) }
+                return ControlExitCode.success
+            case .error(let code, let msg):
                 emitError(code, msg, json: json)
                 return code.exitCode
             default:

@@ -118,6 +118,19 @@ mod ──(執行)──▶ saymend CLI ──(unix socket, NDJSON v1)──▶ 
 - app 結束 → 串流結束：`--json` 時先輸出一行 `{"v":1,"type":"error","code":"not_running",…}`，exit 3。
 - 不加 `--json`：每行 `<at> <state> <source|->`，presence 不為空時再接 ` <tag>=<n>,…`（例：`… idle - loop=2`）。
 
+### `saymend say [--json] [-v 語音] [文字…]`
+
+用「設定 › 朗讀」選的 provider（系統語音、MiniMax、OpenAI compatible）唸出文字，**阻塞到唸完**。
+
+- 文字：有文字參數就用（以空白連接），沒有就讀 stdin（與 macOS 的 `say` 相同）。開頭是 `-` 的文字放在 `--` 後面，或走 stdin。超過 8000 字截掉；空白文字直接成功。
+- `-v 語音`（也收 `--voice 語音`、`--voice=語音`）：macOS 的語音名稱，字母、數字、底線、空白與 `.()-`，1～64 字，不能以 `-` 開頭，不合法 exit 2。只用在系統語音；雲端 provider 用設定頁選的聲音，不看 `-v`。macOS `say` 的其他選項（`-f`、`-o`、`-r`…）一律 exit 2。
+- 雲端 provider 失敗（HTTP 錯誤、餘額不足、逾時、音訊解不開）時，從失敗的那一段起改用系統語音唸完，仍 exit 0；stderr 印 `saymend: <原因>，改用系統語音`，HUD 也會提示（同一原因 60 秒內只提示一次，聽寫進行中不提示）。
+- 成功：exit 0，不加 `--json` 時 stdout 沒有輸出；`--json` 輸出 `{"v":1,"type":"spoken","provider":"minimax","fallback":null}`（`provider`：`system`｜`minimax`｜`openAICompat`；`fallback`：退回系統語音時的原因）。
+- 失敗（連系統語音也失敗，例如語音名稱不存在）：exit 1，`code` 為 `error`。
+- SIGINT／SIGTERM 或行程被結束：連線關閉，app **立刻停止朗讀**（播放、合成中的 HTTP 請求、`say` 行程都會收掉），exit 5。
+- 朗讀與聽寫互不影響，可以同時進行；多個 `say` 同時進行時會一起出聲（同時執行多個 macOS `say` 也是這樣）。
+- 舊版 app 不認得 `say`：exit 2（`usage`）。saymend-voice mod 據此改用自己的系統語音。
+
 ### `saymend --version [--json]`
 
 ```
@@ -149,8 +162,8 @@ protocol v1
 - socket：`~/Library/Application Support/Saymend/control.sock`（環境變數 `SAYMEND_CONTROL_SOCKET` 可覆寫，app 與 CLI 用同一個解析）。
 - 框架：NDJSON，UTF-8，`\n` 分行，一行上限 64 KiB。每個物件帶 `"v":1`；**版本先驗**，不符一律回 `unsupported_version` 並關閉連線。
 - 一條連線一個請求（第一行）。`dictate` 連線之後可以再送 `{"v":1,"cmd":"cancel"}`（CLI 收到 SIGINT／SIGTERM 時送），其他後續行一律忽略。CLI 一定先寫出 `dictate` 才可能送這個 `cancel`——第一行的 `cancel` 是獨立的 `saymend cancel`，會取消**任何**進行中的 CLI 聽寫。
-- 請求：`{"v":1,"cmd":"status|version|stop|cancel|events"}`；`{"v":1,"cmd":"events","presence":"loop"}`（`presence` 可省略或為 `null`＝不宣告；不是字串或不符 `[a-z0-9_-]{1,32}` 回 `usage` 並關閉連線）；`{"v":1,"cmd":"dictate","maxSeconds":120,"silenceMs":0,"noSpeechSeconds":0,"polish":false}`（欄位可省略＝預設值；不合法回 `usage`）。
-- 回覆：`status`（`{"v":1,"type":"status","state":…,"source":…,"modelReady":…,"presence":{…}}`）、`version`（`{"v":1,"type":"version","app":"0.2.0","protocol":1}`）、`started`、`partial`、`final`、`state`（`{"v":1,"type":"state","state":…,"source":…,"presence":{…},"at":…}`）、`ok`、`error`。`status`／`version`／`ok`／`final`／`error` 之後 app 關閉連線；`events` 不關。
+- 請求：`{"v":1,"cmd":"status|version|stop|cancel|events"}`；`{"v":1,"cmd":"say","text":"…","voice":"Meijia"|null}`（`voice` 不合法回 `usage`；文字超過 8000 字截掉；**連線斷了＝停止朗讀**）；`{"v":1,"cmd":"events","presence":"loop"}`（`presence` 可省略或為 `null`＝不宣告；不是字串或不符 `[a-z0-9_-]{1,32}` 回 `usage` 並關閉連線）；`{"v":1,"cmd":"dictate","maxSeconds":120,"silenceMs":0,"noSpeechSeconds":0,"polish":false}`（欄位可省略＝預設值；不合法回 `usage`）。
+- 回覆：`status`（`{"v":1,"type":"status","state":…,"source":…,"modelReady":…,"presence":{…}}`）、`version`（`{"v":1,"type":"version","app":"0.2.0","protocol":1}`）、`spoken`（`{"v":1,"type":"spoken","provider":"minimax","fallback":null|"…"}`）、`started`、`partial`、`final`、`state`（`{"v":1,"type":"state","state":…,"source":…,"presence":{…},"at":…}`）、`ok`、`error`。`status`／`version`／`ok`／`spoken`／`final`／`error` 之後 app 關閉連線；`events` 不關。
 - `presence` 是協定裡唯一的巢狀物件，值一律是整數。app 一律送；0.1.0 的 app 不送，解碼端把「欄位不存在」當成「對端不支援」，不當成 `{}`。
 - presence 是往上相容的新增：沒有新的指令或訊息類型，協定版本仍是 v1。
 

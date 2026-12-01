@@ -24,7 +24,8 @@ struct SaymendApp: App {
                         whisperLocalState: { await delegate.whisperLocalState() },
                         whisperLocalProgress: { await delegate.whisperLocalProgress() },
                         whisperLocalLastLoad: { await delegate.whisperLocalLastLoad() },
-                        remote: delegate.remoteManager)
+                        remote: delegate.remoteManager,
+                        speech: delegate.speechService)
         }
     }
 }
@@ -75,6 +76,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         clientScriptURL: Bundle.main.url(forResource: "saymend_remote", withExtension: "py", subdirectory: "remote"),
         appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev",
         runner: SSHRunner(environment: SSHRunner.environmentForGUIApp()))
+    /// 朗讀（設定 › 朗讀）：`saymend say`、遠端的 `say`、設定頁的試聽共用。lazy 的理由同 remoteManager。
+    /// 雲端失敗、改用系統語音時，在 HUD 提示原因（同一原因 60 秒內只提示一次）。
+    private(set) lazy var speechService = SpeechService(
+        configuration: { [settings] in settings.speechConfiguration() },
+        onFallback: { [weak self] reason in
+            Task { @MainActor in self?.presentSpeechFallback(reason) }
+        })
+    private let speechFallbackGate = FallbackNoticeGate()
+    /// controller 與 FeedbackCoordinator 共用的 HUD 仲裁器；朗讀的退回提示也走它（不蓋掉救援提示）
+    private var arbitratedHUD: HUDArbiter?
     let vocabStore = FileVocabStore(fileURL: AppDelegate.supportDir.appendingPathComponent("vocab.json"))
     let profileStore = FileAppProfileStore(fileURL: AppDelegate.supportDir.appendingPathComponent("profiles.json"))
     let historyStore = try? GRDBHistoryStore.onDisk(directory: AppDelegate.supportDir)
@@ -249,6 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // 兩邊的 present 才會被同一個保護期仲裁（FeedbackCoordinator 的 `.diff` 不再繞過）。
         // 啟動期的 notice、`updateLevel`／`onUndoTap`／`containsScreenPoint`（不在 protocol 裡）照舊用具體的 `hud`。
         let arbitratedHUD = HUDArbiter(inner: hud)
+        self.arbitratedHUD = arbitratedHUD
         // 錄音期間的焦點變更監看（issue #70）：焦點在兩個暫時文字之間進出密碼欄時，事件驅動的閘門看不到，
         // 只有 AX 的 focus-changed 通知看得到。判定與 reader 共用同一個 #59 三態。
         let focusWatcher = AXFocusWatcher(security: { [axReader] element in axReader.focusSecurity(of: element) })
@@ -436,7 +448,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 guard settings.asrEngineKind == .whisperLocal else { return true }
                 return await whisperLocalEngine.state() == .loaded
             },
-            appVersion: appVersion)
+            appVersion: appVersion,
+            speech: speechService)
         controlService = service
         controller.onActivityChange = { [weak service] in service?.activityChanged() }
         cli.onPhaseChange = { [weak self, weak service] in
@@ -454,12 +467,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 cancelDictation: { [weak cli] origin in
                     guard let cli, cli.activeOrigin == origin else { return }
                     cli.cancel(source: "遠端 \(origin) 已中斷")
-                })
+                },
+                speech: speechService)
         } catch {
             Self.controlLog.error("控制介面啟動失敗：\(String(describing: error), privacy: .public)")
         }
         // 控制介面沒起來時照樣嘗試：連不上的主機會在設定頁顯示原因
         remoteManager.startAutoConnect()
+    }
+
+    /// 朗讀的雲端 provider 失敗、改用系統語音時：沒有聽寫在進行才提示（不蓋掉聽寫中的 HUD），否則只留紀錄。
+    private func presentSpeechFallback(_ reason: String) {
+        guard controller?.activity == .idle, cliDictation?.phase ?? .idle == .idle else { return }
+        guard speechFallbackGate.shouldNotify(reason) else { return }
+        arbitratedHUD?.present(.notice("朗讀改用系統語音：\(reason)"))
     }
 
     private func refreshStatus() {

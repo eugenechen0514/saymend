@@ -23,6 +23,8 @@ public final class RemoteBridgeManager {
     @ObservationIgnored private let sleep: (Double) async throws -> Void
     @ObservationIgnored private var connectControl: ((String) throws -> Int32)?
     @ObservationIgnored private var cancelDictation: (String) -> Void = { _ in }
+    /// 朗讀服務（設定 › 朗讀）；nil＝橋接直接用 `sayPath` 的系統語音
+    @ObservationIgnored private var speech: (any SpeechSpeaking)?
     private nonisolated static let log = Logger(subsystem: "io.saymend.app", category: "remote")
 
     public init(settings: AppSettings, socketDirectory: URL, clientScriptURL: URL?, appVersion: String,
@@ -39,11 +41,13 @@ public final class RemoteBridgeManager {
     }
 
     /// 控制介面起來之後接上：`connectControl` 開一條標著主機名稱的 app 內控制連線，
-    /// `cancelDictation` 取消某台主機發起、還在進行的聽寫。
+    /// `cancelDictation` 取消某台主機發起、還在進行的聽寫，`speech` 處理遠端的朗讀。
     public func attach(connectControl: @escaping (String) throws -> Int32,
-                       cancelDictation: @escaping (String) -> Void) {
+                       cancelDictation: @escaping (String) -> Void,
+                       speech: (any SpeechSpeaking)? = nil) {
         self.connectControl = connectControl
         self.cancelDictation = cancelDictation
+        self.speech = speech
         isControlAvailable = true
     }
 
@@ -135,7 +139,7 @@ public final class RemoteBridgeManager {
                 let origin = host.displayName
                 let bridge = RemoteBridgeServer(
                     configuration: .init(socketPath: self.socketPath(for: host), origin: origin,
-                                         appVersion: self.appVersion, sayPath: self.sayPath),
+                                         appVersion: self.appVersion, sayPath: self.sayPath, speech: self.speech),
                     connectControl: connect,
                     log: { line in Self.log.notice("遠端 \(origin, privacy: .public)：\(line, privacy: .public)") })
                 try bridge.start()
