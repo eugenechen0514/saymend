@@ -19,7 +19,9 @@ A macOS voice input tool: the draft is done the moment you finish speaking, and 
 
 ## Build and run
     ./Scripts/make-app.sh
-    open build/Saymend.app
+    open /Applications/Saymend.app
+
+The script builds `build/Saymend.app`, then installs it as `/Applications/Saymend.app`. Run the installed copy: with Bartender 7 on macOS 27, the menu bar icon of an app launched from `build/` inside the repo does not show up. An existing `/Applications/Saymend.app` is replaced only when its bundle id matches. If Saymend is running from there, quit and reopen it to pick up the new build. Set `SAYMEND_SKIP_INSTALL=1` to skip installing, or `SAYMEND_INSTALL_DIR` to install somewhere else.
 
 On first launch, allow Accessibility, Microphone, and Speech Recognition. The app is signed with the local Apple Development certificate —
 the signing identity is stable, so the existing Accessibility permission survives rebuilds (only when no Apple Development certificate is found does it fall back to ad-hoc signing; ad-hoc signing invalidates the permission on every re-sign, so you have to grant it again).

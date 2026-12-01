@@ -11,7 +11,7 @@ mod ──(runs)──▶ saymend CLI ──(unix socket, NDJSON v1)──▶ Sa
 - `saymend` is a thin client: it doesn't record and doesn't load models; it only forwards requests to the **running** app. If the app isn't running, it exits with code 3.
 - When Claude Code runs on an SSH host, Saymend.app's **Settings › Remote** sets up a bridge, and the client on that host uses the same output contract through it; see [remote.md](remote.md).
 - A mod depends only on this document's **CLI output contract** (section 1). The **wire protocol** between the app and the CLI (section 2) is an internal implementation detail, and the two can evolve independently.
-- Location: `Saymend.app/Contents/Helpers/saymend` (not `Contents/MacOS/`: the file system is case-insensitive, so it would collide with the main executable `Saymend`). `Scripts/make-app.sh` signs it during packaging and creates the symlink `~/.local/bin/saymend` pointing into the bundle it just built (`SAYMEND_SKIP_CLI_LINK=1` skips this; a regular file with the same name is never overwritten).
+- Location: `Saymend.app/Contents/Helpers/saymend` (not `Contents/MacOS/`: the file system is case-insensitive, so it would collide with the main executable `Saymend`). `Scripts/make-app.sh` signs it during packaging and creates the symlink `~/.local/bin/saymend` pointing into the bundle it just built — the copy installed in `/Applications` when installing succeeded, otherwise the one under `build/` (`SAYMEND_SKIP_CLI_LINK=1` skips this; a regular file with the same name is never overwritten).
 
 ## 1. CLI output contract (mods depend on this section)
 

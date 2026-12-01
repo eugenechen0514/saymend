@@ -11,7 +11,7 @@ mod ──(執行)──▶ saymend CLI ──(unix socket, NDJSON v1)──▶ 
 - `saymend` 是薄 client：不錄音、不載模型，只把請求送給**正在執行的** app。app 沒在跑就回 exit 3。
 - Claude Code 在 SSH 主機上時，由 Saymend.app 的「設定 › 遠端」建立橋接，遠端的 client 經它使用同一套輸出契約，見 [remote_tw.md](remote_tw.md)。
 - mod 只依賴本文件的 **CLI 輸出契約**（第 1 節）。app ⇄ CLI 之間的**線上協定**（第 2 節）是內部實作，可以各自演進。
-- 位置：`Saymend.app/Contents/Helpers/saymend`（不放 `Contents/MacOS/`：檔案系統不分大小寫，會和主程式 `Saymend` 撞名）。`Scripts/make-app.sh` 打包時一併簽章，並建立 `~/.local/bin/saymend` symlink 指向這次打包的 bundle（`SAYMEND_SKIP_CLI_LINK=1` 可略過；同名的一般檔案不會被覆蓋）。
+- 位置：`Saymend.app/Contents/Helpers/saymend`（不放 `Contents/MacOS/`：檔案系統不分大小寫，會和主程式 `Saymend` 撞名）。`Scripts/make-app.sh` 打包時一併簽章，並建立 `~/.local/bin/saymend` symlink 指向這次打包的 bundle——有成功安裝就指向 `/Applications` 那份，否則指向 `build/` 底下那份（`SAYMEND_SKIP_CLI_LINK=1` 可略過；同名的一般檔案不會被覆蓋）。
 
 ## 1. CLI 輸出契約（mod 依賴這一節）
 
