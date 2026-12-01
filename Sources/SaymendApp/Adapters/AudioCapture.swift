@@ -79,6 +79,13 @@ final class AudioCapture: AudioCaptureService {
         let selection = settings.audioInputSelection
         var captureDevices: [String: AVCaptureDevice] = [:]
         var attempts: [String] = []
+        var lookupMs = 0, openMs = 0   // 開麥耗時拆解（spec §8.3）：查裝置 vs 開啟
+        func timedLookup(_ find: () -> AVCaptureDevice?) -> AudioInputDevice? {
+            let t = AudioTimingLog.now()
+            let found = find()
+            lookupMs += AudioTimingLog.ms(since: t)
+            return remember(found)
+        }
         func remember(_ device: AVCaptureDevice?) -> AudioInputDevice? {
             guard let device else { return nil }
             captureDevices[device.uniqueID] = device
@@ -92,13 +99,15 @@ final class AudioCapture: AudioCaptureService {
                 authorization: AudioCaptureDevices.authorization(),
                 marks: catalog.marks,
                 // start() 裡不列舉裝置（冷啟動很貴，spec §5.6 第 2 步）：只依 UID 查與取系統預設
-                lookup: { uid in remember(AudioCaptureDevices.connectedDevice(uid: uid)) },
-                systemDefault: { remember(AudioCaptureDevices.systemDefault()) },
+                lookup: { uid in timedLookup { AudioCaptureDevices.connectedDevice(uid: uid) } },
+                systemDefault: { timedLookup { AudioCaptureDevices.systemDefault() } },
                 open: { device in
                     guard let captureDevice = captureDevices[device.uid] else {
                         attempts.append("\(device.name):notFound")
                         return nil
                     }
+                    let openStarted = AudioTimingLog.now()
+                    defer { openMs += AudioTimingLog.ms(since: openStarted) }
                     switch openSession(captureDevice, bridge: bridge) {
                     case .opened(let session):
                         attempts.append("\(device.name):ok")
@@ -145,7 +154,7 @@ final class AudioCapture: AudioCaptureService {
 
         onInputNote?(result.note?.hudText)   // 無條件呼叫：沒有字樣時傳 nil，才不會留著上一次的
         AudioTimingLog.start(device: result.device.name, totalMs: AudioTimingLog.ms(since: t0),
-                             detail: "impl=capture selection=\(selection.uid ?? "systemDefault") "
+                             detail: "impl=capture lookup=\(lookupMs)ms open=\(openMs)ms selection=\(selection.uid ?? "systemDefault") "
                                  + "attempts=\(attempts.joined(separator: ",")) note=\(result.note?.hudText ?? "-")")
         return stream
     }
