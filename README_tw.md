@@ -21,7 +21,7 @@ macOS 語音輸入工具：說完即成稿，改稿用嘴不用滑鼠（M1 為�
     ./Scripts/make-app.sh
     open /Applications/Saymend.app
 
-腳本會先組出 `build/Saymend.app`，再安裝成 `/Applications/Saymend.app`。請執行安裝後的那份：在 macOS 27 搭配 Bartender 7 時，從 repo 內 `build/` 啟動的 app 選單列圖示不會出現。既有的 `/Applications/Saymend.app` 只有 bundle id 相同時才會被取代。如果 Saymend 正從那裡執行，結束後重新開啟才會用到新版。設 `SAYMEND_SKIP_INSTALL=1` 可略過安裝，設 `SAYMEND_INSTALL_DIR` 可改安裝目錄。
+腳本會先組出 `build/Saymend.app`，再安裝成 `/Applications/Saymend.app`，並刪掉 `build/` 那份；只有略過安裝時才會留著。請執行安裝後的那份：在 macOS 27 搭配 Bartender 7 時，從 repo 內 `build/` 啟動的 app 選單列圖示不會出現。既有的 `/Applications/Saymend.app` 只有 bundle id 相同時才會被取代。如果 Saymend 正從那裡執行，結束後重新開啟才會用到新版。設 `SAYMEND_SKIP_INSTALL=1` 可略過安裝，設 `SAYMEND_INSTALL_DIR` 可改安裝目錄。
 
 首次啟動請允許：輔助使用、麥克風、語音辨識。打包會以本機的 Apple Development 憑證簽章——
 簽章身分穩定，故重新建置後既有的輔助使用授權會保留（找不到 Apple Development 憑證時才退回 ad-hoc 簽章；ad-hoc 每次重簽都會讓授權失效，需要重新勾選）。

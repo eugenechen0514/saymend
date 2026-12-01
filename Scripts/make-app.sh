@@ -1,5 +1,6 @@
 #!/bin/zsh
-# 組出 build/Saymend.app：SwiftPM 產物 + Info.plist + 資源 bundle + 簽章，再安裝到 /Applications。
+# 組出 build/Saymend.app：SwiftPM 產物 + Info.plist + 資源 bundle + 簽章，再安裝到 /Applications；
+# 安裝成功就刪掉 build/ 那份，沒安裝才留著。
 # 簽章優先用穩定的 Apple Development 憑證（TCC 授權可跨重建保留）；
 # 找不到憑證才退回 ad-hoc（每次重簽，輔助使用授權會失效需重勾）。
 set -euo pipefail
@@ -55,6 +56,8 @@ if [[ -z "${SAYMEND_SKIP_INSTALL:-}" ]]; then
     mv "$STAGING" "$DEST"
     INSTALLED="$DEST"
     echo "已安裝 → $DEST"
+    # 安裝後 build/ 那份只是中間產物，留著容易誤開（Bartender 下看不到選單列圖示）
+    rm -rf "$APP"
     if pgrep -f "$DEST/Contents/MacOS/Saymend" >/dev/null; then
       echo "注意：Saymend 正在執行，結束後重新開啟才會用到新版"
     fi
@@ -80,4 +83,4 @@ if [[ -z "${SAYMEND_SKIP_CLI_LINK:-}" ]]; then
     echo "CLI → $LINK -> $CLI_TARGET"
   fi
 fi
-echo "完成 → $APP"
+echo "完成 → ${INSTALLED:-$APP}"
