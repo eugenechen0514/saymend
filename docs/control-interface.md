@@ -37,6 +37,8 @@ Prints one line and exits:
 
 Asks the app to start a **CLI-sourced** dictation and blocks until it ends.
 
+It uses the input device chosen in Settings, the same as hotkey dictation (falling back to the system default if that device is missing).
+
 ```json
 {"v":1,"type":"started"}
 {"v":1,"type":"partial","text":"今天天氣"}
