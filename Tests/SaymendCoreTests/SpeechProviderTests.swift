@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 @testable import SaymendCore
@@ -200,6 +201,67 @@ struct SpeechProviderTests {
         let q = openAI(OpenAISpeechConfig(apiKey: "k", voice: " ")) { req in (SpeechStubURLProtocol.response(req.url), Self.audio) }
         await #expect(throws: SpeechError.notConfigured("OpenAI compatible 還沒填語音")) { try await q.synthesize("hi") }
         #expect(SpeechStubURLProtocol.requests.isEmpty)
+    }
+
+    /// OpenRouter 上的 Gemini TTS 只給 pcm／wav：第一次改要 wav，之後這個模型直接要 wav
+    @Test func openAIFallsBackToWavWhenTheModelRejectsMP3() async throws {
+        let wav = Data("RIFF\0\0\0\0WAVEfmt ".utf8)
+        let rejection = try JSONSerialization.data(withJSONObject: ["error": [
+            "message": "response_format \"mp3\" is not supported by this provider. Supported: pcm, wav.", "code": 400]])
+        let config = OpenAISpeechConfig(baseURL: "https://openrouter.ai/api/v1", apiKey: "k",
+                                        model: "google/gemini-tts-\(UUID().uuidString)", voice: "Kore")
+        let p = openAI(config) { req in
+            let body = try JSONSerialization.jsonObject(with: SpeechStubURLProtocol.bodies.last ?? Data()) as? [String: Any]
+            if body?["response_format"] as? String == "mp3" {
+                return (SpeechStubURLProtocol.response(req.url, status: 400), rejection)
+            }
+            return (SpeechStubURLProtocol.response(req.url, type: "audio/wav"), wav)
+        }
+        #expect(try await p.synthesize("你好") == wav)
+        #expect(SpeechStubURLProtocol.requests.count == 2)
+        #expect(try SpeechStubURLProtocol.lastJSON()["response_format"] as? String == "wav")
+        _ = try await p.synthesize("再一次")
+        #expect(SpeechStubURLProtocol.requests.count == 3, "記住了：第二次直接要 wav")
+        // 其他 400 不重試
+        let q = openAI(OpenAISpeechConfig(apiKey: "k", model: "m-\(UUID().uuidString)")) { req in
+            (SpeechStubURLProtocol.response(req.url, status: 400),
+             try JSONSerialization.data(withJSONObject: ["error": ["message": "Unknown voice \"alloy\"."]]))
+        }
+        await #expect(throws: SpeechError.http(status: 400, message: "Unknown voice \"alloy\".")) { try await q.synthesize("hi") }
+        #expect(SpeechStubURLProtocol.requests.count == 1)
+    }
+
+    @Test func modelCatalogKeepsSpeechModelsAndTheirVoices() async throws {
+        let openRouter = try JSONSerialization.data(withJSONObject: ["data": [
+            ["id": "qwen/qwen3-tts-1.7b", "architecture": ["output_modalities": ["speech"]],
+             "supported_voices": ["aiden", "serena"]],
+            ["id": "openai/gpt-4o", "architecture": ["output_modalities": ["text"]]],
+            ["id": "google/gemini-2.5-flash-tts", "architecture": ["output_modalities": ["speech"]],
+             "supported_voices": ["Kore"]],
+        ]])
+        let session = SpeechStubURLProtocol.reset { req in (SpeechStubURLProtocol.response(req.url), openRouter) }
+        let models = try await OpenAISpeechModelCatalog.fetch(
+            config: OpenAISpeechConfig(baseURL: "https://openrouter.ai/api/v1", apiKey: "or"), session: session)
+        #expect(models == [SpeechModelInfo(id: "google/gemini-2.5-flash-tts", voices: ["Kore"]),
+                           SpeechModelInfo(id: "qwen/qwen3-tts-1.7b", voices: ["aiden", "serena"])])
+        let req = try #require(SpeechStubURLProtocol.requests.last)
+        #expect(req.url?.absoluteString == "https://openrouter.ai/api/v1/models?output_modalities=speech")
+        #expect(req.value(forHTTPHeaderField: "Authorization") == "Bearer or")
+
+        // OpenAI 的 /models 不分輸出：只留名稱含 tts／speech 的
+        let openAI = try JSONSerialization.data(withJSONObject: ["data": [
+            ["id": "gpt-4o"], ["id": "gpt-4o-mini-tts"], ["id": "tts-1"], ["id": "whisper-1"]]])
+        #expect(try OpenAISpeechModelCatalog.parse(openAI).map(\.id) == ["gpt-4o-mini-tts", "tts-1"])
+        // 篩完是空的就全列
+        let other = try JSONSerialization.data(withJSONObject: ["data": [["id": "kokoro"], ["id": "piper"]]])
+        #expect(try OpenAISpeechModelCatalog.parse(other).map(\.id) == ["kokoro", "piper"])
+    }
+
+    @Test func audioFormatIsSniffedFromTheHeader() {
+        #expect(AudioFormatSniffer.fileType(of: Data("RIFF\u{0}\u{0}\u{0}\u{0}WAVEfmt ".utf8)) == .wav)
+        #expect(AudioFormatSniffer.fileType(of: Data([0x49, 0x44, 0x33, 0x04])) == .mp3)
+        #expect(AudioFormatSniffer.fileType(of: Data([0xFF, 0xF3, 0x44, 0xC4])) == .mp3)
+        #expect(AudioFormatSniffer.fileType(of: Data([0x00, 0x01])) == nil)
     }
 
     // MARK: - 雜項

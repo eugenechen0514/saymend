@@ -26,7 +26,7 @@ private final class Playback: NSObject, AVAudioPlayerDelegate {
     func run(_ audio: Data) async throws {
         let player: AVAudioPlayer
         do {
-            player = try AVAudioPlayer(data: audio, fileTypeHint: AVFileType.mp3.rawValue)
+            player = try AVAudioPlayer(data: audio, fileTypeHint: AudioFormatSniffer.fileType(of: audio)?.rawValue)
         } catch {
             throw SpeechError.badAudio(error.localizedDescription)
         }
@@ -74,5 +74,18 @@ private final class Playback: NSObject, AVAudioPlayerDelegate {
                 finish(.failure(SpeechError.badAudio(message)))
             }
         }
+    }
+}
+
+/// 依檔頭判斷音訊格式（服務可能回 mp3 或 wav）。認不出來就交給 AVAudioPlayer 自己猜。
+enum AudioFormatSniffer {
+    static func fileType(of data: Data) -> AVFileType? {
+        let bytes = [UInt8](data.prefix(12))
+        if bytes.count >= 12, bytes[0...3] == [0x52, 0x49, 0x46, 0x46], bytes[8...11] == [0x57, 0x41, 0x56, 0x45] {
+            return .wav   // "RIFF....WAVE"
+        }
+        if bytes.count >= 3, bytes[0...2] == [0x49, 0x44, 0x33] { return .mp3 }   // "ID3"
+        if bytes.count >= 2, bytes[0] == 0xFF, bytes[1] & 0xE0 == 0xE0 { return .mp3 }   // MPEG frame sync
+        return nil
     }
 }

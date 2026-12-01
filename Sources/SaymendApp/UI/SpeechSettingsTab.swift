@@ -29,6 +29,9 @@ struct SpeechSettingsTab: View {
     @State private var oaVoice: String
     @State private var oaSpeed: Double
     @State private var oaInstructions: String
+    @State private var oaModels: [SpeechModelInfo] = []
+    @State private var oaModelsStatus: String?
+    @State private var oaModelsLoading = false
     // 試聽
     @State private var sample = "這是 Saymend 的朗讀測試。Hello, this is a voice preview."
     @State private var previewTask: Task<Void, Never>?
@@ -63,7 +66,13 @@ struct SpeechSettingsTab: View {
         formWithMiniMaxWriteBack
             .onChange(of: oaBaseURL) { _, v in settings.ttsOpenAIBaseURL = v }
             .onChange(of: oaKey) { _, v in settings.ttsOpenAIAPIKey = v.isEmpty ? nil : v }
-            .onChange(of: oaModel) { _, v in settings.ttsOpenAIModel = v }
+            .onChange(of: oaModel) { _, v in
+                settings.ttsOpenAIModel = v
+                // 清單裡的模型有列支援的語音：目前的語音不在裡面就換成第一個（用錯語音服務會回 400）
+                if let voices = oaModels.first(where: { $0.id == v })?.voices, !voices.isEmpty, !voices.contains(oaVoice) {
+                    oaVoice = voices[0]
+                }
+            }
             .onChange(of: oaVoice) { _, v in settings.ttsOpenAIVoice = v }
             .onChange(of: oaSpeed) { _, v in settings.ttsOpenAISpeed = v }
             .onChange(of: oaInstructions) { _, v in settings.ttsOpenAIInstructions = v }
@@ -195,11 +204,38 @@ struct SpeechSettingsTab: View {
             }
             SecureField("API Key（存於 Keychain；本地端點可留空）", text: $oaKey)
             TextField("模型", text: $oaModel, prompt: Text(OpenAISpeechConfig.defaultModel))
+            if !oaModels.isEmpty {
+                Picker("模型清單", selection: $oaModel) {
+                    if !oaModels.contains(where: { $0.id == oaModel }) {
+                        Text(oaModel.isEmpty ? "（未選）" : oaModel).tag(oaModel)
+                    }
+                    ForEach(oaModels) { m in
+                        Text(m.id).tag(m.id)
+                    }
+                }
+            }
+            HStack {
+                Button(oaModelsLoading ? "載入中…" : "載入模型清單") { loadOpenAIModels() }
+                    .disabled(oaModelsLoading)
+                if let oaModelsStatus {
+                    Text(oaModelsStatus).font(.caption).foregroundStyle(.secondary)
+                }
+            }
             TextField("語音", text: $oaVoice, prompt: Text(OpenAISpeechConfig.defaultVoice))
+            if let voices = oaModels.first(where: { $0.id == oaModel })?.voices, !voices.isEmpty {
+                Picker("語音清單", selection: $oaVoice) {
+                    if !voices.contains(oaVoice) {
+                        Text(oaVoice.isEmpty ? "（未選）" : oaVoice).tag(oaVoice)
+                    }
+                    ForEach(voices, id: \.self) { v in
+                        Text(v).tag(v)
+                    }
+                }
+            }
             TextField("語氣說明（選填，instructions）", text: $oaInstructions)
             speedSlider($oaSpeed, range: OpenAISpeechConfig.speedRange, step: 0.25)
             timeoutStepper
-            Text("送 POST {Base URL}/audio/speech，要求 mp3。OpenRouter 的語音模型可在 https://openrouter.ai/api/v1/models?output_modalities=speech 查詢；語速 1.0 時不送 speed 欄位。")
+            Text("送 POST {Base URL}/audio/speech，先要 mp3；模型只給 wav 時自動改要 wav。每個模型支援的語音不同（OpenRouter 的模型清單會列出來），用錯會回 HTTP 400。語速 1.0 時不送 speed 欄位。")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -294,6 +330,22 @@ struct SpeechSettingsTab: View {
         if locale.hasPrefix("zh") { return 1 }
         if locale.hasPrefix("en") { return 2 }
         return 3
+    }
+
+    private func loadOpenAIModels() {
+        oaModelsLoading = true
+        oaModelsStatus = nil
+        let config = OpenAISpeechConfig(baseURL: oaBaseURL, apiKey: oaKey, model: oaModel, voice: oaVoice)
+        Task {
+            do {
+                let models = try await OpenAISpeechModelCatalog.fetch(config: config)
+                oaModels = models
+                oaModelsStatus = models.isEmpty ? "清單是空的" : "共 \(models.count) 個模型"
+            } catch {
+                oaModelsStatus = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            }
+            oaModelsLoading = false
+        }
     }
 
     private func loadMiniMaxVoices() {
