@@ -55,7 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var feedbackCoordinator: FeedbackCoordinator!
     private var hotkeyMonitor: HotkeyMonitor!
     private var tickTask: Task<Void, Never>?
-    private let audio = AudioCapture()
+    /// 收音（輸入裝置 spec §5.5–§5.7）。lazy：要用到 audioCatalog；第一次用到是在 applicationDidFinishLaunching。
+    private lazy var audio = AudioCapture(settings: settings, catalog: audioCatalog)
     private let keystroke = KeystrokeInserter()
 
     // M4 持久層：Task 12/13 的設定 UI 分頁讀這些（詞彙表／profile／歷史）。
