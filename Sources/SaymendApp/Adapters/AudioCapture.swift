@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 import SaymendCore
 
 /// 麥克風擷取（規格 §3.1）：AVAudioEngine input tap → AsyncStream<AudioChunk>；
@@ -10,6 +11,10 @@ final class AudioCapture: AudioCaptureService {
     private var continuation: AsyncStream<AudioChunk>.Continuation?
 
     func start() throws -> AsyncStream<AudioChunk> {
+        // 計時紀錄（輸入裝置選擇 plan T0）：量出現行做法的開麥／首包／關麥耗時，作為新做法的比對基準。
+        let t0 = AudioTimingLog.now()
+        // 首包只記一次；tap callback 跑在音訊執行緒，旗標要上鎖。裝置名稱在計時結束後才讀（見下）。
+        let firstBufferState = OSAllocatedUnfairLock<(logged: Bool, device: String)>(initialState: (false, "?"))
         let input = engine.inputNode
         // 防禦性移除：確保 bus 0 沒有前一次殘留的 tap（removeTap 對空 bus 是 no-op，冪等）。
         input.removeTap(onBus: 0)
@@ -18,6 +23,14 @@ final class AudioCapture: AudioCaptureService {
         self.continuation = continuation
 
         input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
+            let firstDevice: String? = firstBufferState.withLock { state in
+                guard !state.logged else { return nil }
+                state.logged = true
+                return state.device
+            }
+            if let firstDevice {
+                AudioTimingLog.firstBuffer(device: firstDevice, ms: AudioTimingLog.ms(since: t0))
+            }
             // tap buffer 的 backing store 僅在此 callback 期間有效；非同步 pump 端會延後讀取，
             // 必須深拷貝一份再 yield，否則讀到被 AVAudioEngine 回收／覆寫的樣本，辨識輸入損毀。
             guard let copy = Self.copyBuffer(buffer) else { return }
@@ -34,16 +47,29 @@ final class AudioCapture: AudioCaptureService {
             input.removeTap(onBus: 0)
             continuation.finish()
             self.continuation = nil
+            AudioTimingLog.start(device: AudioTimingLog.systemDefaultInputName(),
+                                 totalMs: AudioTimingLog.ms(since: t0), detail: "impl=engine error=\(error)")
             throw error
         }
+        let totalMs = AudioTimingLog.ms(since: t0)
+        // 裝置名稱在計時結束後才讀，不算進開麥耗時。現行做法永遠開系統預設輸入。
+        let device = AudioTimingLog.systemDefaultInputName()
+        firstBufferState.withLock { $0.device = device }
+        AudioTimingLog.start(device: device, totalMs: totalMs, detail: "impl=engine")
         return stream
     }
 
     func stop() {
+        // stop() 是冪等的，沒在收音時也可能被呼叫（例如封存 session）；只有真的在收音時才記紀錄。
+        let wasRunning = continuation != nil
+        let t = AudioTimingLog.now()
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         continuation?.finish()
         continuation = nil
+        if wasRunning {
+            AudioTimingLog.stop(trigger: "stop", ms: AudioTimingLog.ms(since: t), detail: "impl=engine")
+        }
     }
 
     /// 深拷貝 tap buffer（同格式、同 frameLength），使樣本可跨執行緒延後安全讀取。
