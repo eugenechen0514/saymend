@@ -27,6 +27,19 @@ public enum HUDState: Equatable, Sendable {
     case diff([DiffWindow])
 }
 
+public extension HUDState {
+    /// 收音中的四種狀態。輸入裝置的備援字樣只在這些狀態顯示（輸入裝置 spec §6.3）。
+    /// 刻意不用 `default`：日後新增 HUD 狀態時，編譯器會逼人決定它算不算收音中。
+    var isRecording: Bool {
+        switch self {
+        case .listening, .selectionListening, .cliListening, .noSpeechDetected:
+            return true
+        case .hidden, .lingering, .transcribing, .loadingModel, .notice, .diff:
+            return false
+        }
+    }
+}
+
 public protocol HUDPresenting: AnyObject {
     func present(_ state: HUDState)
     /// issue #61：內容沒上屏、唯一副本在剪貼簿的提示（救援提示）。包在外面的 `HUDArbiter` 保證它至少停留
