@@ -190,6 +190,16 @@ client 的原始檔是這個 repo 的 `Resources/remote/saymend_remote.py`，打
 - mutation 11 項全部被抓到：9 項由斷言直接抓到；「測試鈕用完不收轉發」會讓產品碼卡住，測試以逾時失敗；「孤兒清理不比對啟動時間」一開始沒抓到，原因是斷言太早，補上等待後才抓到。
 - 設定頁畫面：以 `RemoteSettingsSnapshot`（預設跳過，`SAYMEND_SNAPSHOT_DIR=<資料夾>`）畫成 PNG 檢查過版面。
 
+### 朗讀改用「設定 › 朗讀」（2026-12-01～02，PR #105）
+
+橋接的 `say` 改走 app 的朗讀服務，遠端 client 也認得 `saymend say`。
+
+- 實機（Eugene，2026-12-02）：遠端主機上的 Claude Code 裝 saymend-voice 0.8.1、沒設 `speaker`，回覆經遠端 client 的 `saymend say` 轉回這台 Mac 唸出來。本機的驗收（三種 provider 的試聽、雲端失敗時退回系統語音）見 [control-interface_tw.md](control-interface_tw.md) 第 6 節。
+- 自動化測試：
+  - `RemoteBridgeServerTests`：`say` 經朗讀服務；雲端失敗時多一個 `say: <原因>，改用系統語音` 的 err frame，仍 exit 0；連系統語音也失敗時 exit 1 並帶回原因；client 斷線會取消朗讀。
+  - `RemoteClientEndToEndTests`：真的 Python client 執行 `saymend say -v …`，文字與語音和 `say` 一樣送到 Mac；連不上 Mac 時回 exit 3。
+  - mutation：「client 斷線不取消朗讀」與「client 不轉 `saymend say`」都被抓到。
+
 ### 還沒實機驗的
 
 下面這些情況只有自動化測試，實機上沒有刻意觸發過：

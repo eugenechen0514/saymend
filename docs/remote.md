@@ -192,6 +192,16 @@ Later, the three settings-tab buttons were tried against the same Ubuntu host, a
 - All 11 mutations were caught: 9 by assertions directly. "Test button leaves the forward running" makes the production code hang, so the test fails by timeout. "Orphan cleanup ignores the start time" was missed at first because the assertion ran too early; adding a wait fixed that.
 - Settings UI: rendered to PNG with `RemoteSettingsSnapshot` (skipped by default; `SAYMEND_SNAPSHOT_DIR=<dir>`) to check the layout.
 
+### Reading aloud now uses Settings › 朗讀 (Read aloud) (2026-12-01 to 12-02, PR #105)
+
+The bridge's `say` now goes through the app's speech service, and the remote client also understands `saymend say`.
+
+- On the real machine (Eugene, 2026-12-02): Claude Code on the remote host, with saymend-voice 0.8.1 and no `speaker`, had replies read aloud on this Mac through the remote client's `saymend say`. The local checks (試聽 / Preview for all three providers, falling back to the system voice when the cloud provider fails) are in section 6 of [control-interface.md](control-interface.md).
+- Automated tests:
+  - `RemoteBridgeServerTests`: `say` goes through the speech service; a cloud failure adds an err frame `say: <reason>，改用系統語音` and still exits 0; when even the system voice fails, it exits 1 with the reason; a client disconnect cancels the speech.
+  - `RemoteClientEndToEndTests`: the real Python client runs `saymend say -v …`; the text and voice reach the Mac just like with `say`, and it exits 3 when the Mac can't be reached.
+  - Mutations: "client disconnect doesn't cancel the speech" and "the client doesn't map `saymend say`" were both caught.
+
 ### Not yet verified on the real machine
 
 These situations only have automated tests and haven't been deliberately triggered on the real machine:
