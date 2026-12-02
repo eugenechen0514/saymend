@@ -187,7 +187,7 @@ CLI dictation and hotkey dictation share the same microphone, recognition engine
 |---|---|
 | Hotkey dictation is listening, draining, or queued, or the previous sentence's polishing is still in flight | `dictate` → exit 4 (`busy`) |
 | The 8-second continuation window after a hotkey dictation (no polishing in flight) | `dictate` starts normally and **archives the continuation window** (same as user activity): the CLI's text won't go into that field, so it isn't a continuation; without archiving, the window's expiry would also take down the HUD of the listening CLI dictation |
-| Hotkey pressed while the CLI is listening | **Ends the dictation and finalizes** (like tapping the hotkey during locked dictation); the text goes to the waiting `dictate`; hotkey dictation does **not** start |
+| Hotkey pressed while the CLI is listening (hold hotkey pressed, or toggle hotkey triggered) | **Ends the dictation and finalizes** (like triggering the toggle hotkey during locked dictation); the text goes to the waiting `dictate`; hotkey dictation does **not** start |
 | Hotkey pressed while the CLI is transcribing / polishing | Only shows the notice "CLI 聽寫處理中" (CLI dictation is processing); hotkey dictation doesn't start |
 | Esc at any stage of a CLI dictation | **Cancels and discards** (`dictate` exits 5). Esc is swallowed and not passed to the frontmost app — the same as pressing Esc during hotkey dictation |
 | Typing, clicking, or switching apps during a CLI dictation | No effect (CLI text isn't inserted, so there is nothing to freeze) |

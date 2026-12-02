@@ -8,7 +8,7 @@ import Testing
         let reader = FakeFieldReader()
         reader.context = FieldContext(hasFocusedElement: true, caretLocation: 10, fieldIdentity: FieldIdentity(token: 1))
         let (c, _, _, _, _, _) = makeController(fieldReader: reader, feedback: fb)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("第一句"), at: 11.0)
         let updates = fb.events.compactMap { if case .updated(let u) = $0 { return u }; return nil }
         #expect(updates.last == FeedbackUpdate(anchor: 10, text: "第一句"))   // 底線＝進行中範圍
@@ -21,7 +21,7 @@ import Testing
         let reader = FakeFieldReader()
         reader.context = FieldContext(hasFocusedElement: true, caretLocation: 0, fieldIdentity: FieldIdentity(token: 1))
         let (c, _, _, _, _, _) = makeController(polisher: intent, fieldReader: reader, feedback: fb)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("第一句"), at: 11.0)
         c.tick(at: 12.6)
         await c.lastIntentTask?.value
@@ -35,7 +35,7 @@ import Testing
     @Test func freezeEmitsFrozenAndArchiveEmitsEnded() {
         let fb = FakeFeedback()
         let (c, _, _, _, _, _) = makeController(feedback: fb)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("字"), at: 11.0)
         c.userActivityDetected(at: 12.0)             // 聽寫中手動活動＝凍結
         #expect(fb.events.contains(.frozen))
@@ -54,7 +54,7 @@ import Testing
                                       selectedText: "原文字")
         let (c, _, _, _, _, _) = makeController(polisher: intent, rangeReplacer: ax,
                                                 fieldReader: reader, feedback: fb)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("改正式一點"), at: 11.0)
         c.tick(at: 12.6)
         await c.lastIntentTask?.value
@@ -75,7 +75,7 @@ import Testing
                                "加個句號": .editedSession("第一句。"),
                                "復原上一步": .undo]
         let (c, _, _, _, _, _) = makeController(polisher: intent, feedback: fb)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("第一句"), at: 11.0)
         c.tick(at: 12.6)
         await c.lastIntentTask?.value
@@ -98,7 +98,7 @@ import Testing
         intent.outcome = .undo
         let ax = FakeRangeReplacer()
         let (c, _, _, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax, feedback: fb)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("復原"), at: 11.0)   // 第一句就是 undo：帳本沒有版本可回
         func updates() -> [FeedbackUpdate] {
             fb.events.compactMap { if case .updated(let u) = $0 { return u }; return nil }
@@ -130,7 +130,7 @@ import Testing
         let intent = GatedIntentService()
         intent.outcome = .undo
         let (c, _, _, _, _, hud) = makeController(polisher: intent, rangeReplacer: nil, feedback: fb)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("復原"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         let updates = fb.events.compactMap { if case .updated(let u) = $0 { return u }; return nil }

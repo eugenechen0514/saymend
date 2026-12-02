@@ -378,11 +378,11 @@ func makeService(modelReady: Bool = true) -> ServiceHarness {
         var changes = 0
         c.onActivityChange = { changes += 1 }
         #expect(c.activity == .idle)
-        c.hotkeyPressed(at: 10)
+        c.holdBegan(at: 10)
         #expect(c.activity == .recording)
         #expect(changes > 0)
         c.handleTranscript(.finalized("你好"), at: 10.5)
-        c.hotkeyReleased(at: 11)                      // 長按放開 → 排空
+        c.holdEnded(at: 11)                           // 長按放開 → 排空
         #expect(c.activity == .transcribing)
         c.asrStreamEnded(at: 11.1)                    // 排空結束 → 延續窗，潤飾在途
         #expect(c.isLingering)
@@ -397,10 +397,10 @@ func makeService(modelReady: Bool = true) -> ServiceHarness {
         polisher.gated = true
         let (c, audio, _, _, _, _) = makeController(polisher: polisher)
         #expect(c.yieldForExternalCapture(), "閒置：放行")
-        c.hotkeyPressed(at: 10)
+        c.holdBegan(at: 10)
         #expect(!c.yieldForExternalCapture(), "錄音中")
         c.handleTranscript(.finalized("你好"), at: 10.5)
-        c.hotkeyReleased(at: 11)
+        c.holdEnded(at: 11)
         #expect(!c.yieldForExternalCapture(), "排空中")
         c.asrStreamEnded(at: 11.1)
         #expect(!c.yieldForExternalCapture(), "潤飾在途")

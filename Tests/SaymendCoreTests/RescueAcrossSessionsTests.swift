@@ -26,7 +26,7 @@ import Testing
     /// 第一段：從 A 開始，焦點被 Tab 到 B（監看不到的移動），定稿被寫入前閘門擋下 → 救援。然後 Esc 結束。
     private func firstSessionRescues(_ c: DictationController, _ env: StatefulFieldEnvironment) {
         env.focus("A")
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.focus("B")
         c.handleTranscript(.finalized("第一段"), at: 10.5)
         c.escapePressed()
@@ -38,7 +38,7 @@ import Testing
     private func secondSessionRescues(_ c: DictationController, _ env: StatefulFieldEnvironment,
                                       cause: Cause, text: String = "第二段", at t: TimeInterval = 20.0) {
         env.focus("A")
-        c.hotkeyPressed(at: t)
+        c.holdBegan(at: t)
         switch cause {
         case .fieldChanged:
             env.focus("B")
@@ -110,7 +110,7 @@ import Testing
         let env = fixture()
         let spy = ClipboardSpy()
         let (c, _, hud) = makeStatefulController(env: env, clipboard: spy)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.focus("B")
         c.handleTranscript(.finalized("一"), at: 10.5)
         c.handleTranscript(.finalized("二"), at: 11.0)
@@ -134,7 +134,7 @@ import Testing
         let env = fixture()
         let spy = ClipboardSpy(earlierRescueInClipboard: true)
         let (c, _, hud) = makeStatefulController(env: env, clipboard: spy)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.focus("B")
         c.handleTranscript(.finalized("一"), at: 10.5)
         spy.userCopiedSomethingElse()
@@ -148,7 +148,7 @@ import Testing
         let spy = ClipboardSpy(earlierRescueInClipboard: true)
         spy.failNextWrite = true
         let (c, _, hud) = makeStatefulController(env: env, clipboard: spy)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.focus("B")
         c.handleTranscript(.finalized("一"), at: 10.5)
         #expect(hud.rescueNotices == ["欄位已切換，內容未能寫入剪貼簿（可從選單「最近救援」找回）"],
@@ -172,16 +172,16 @@ import Testing
     let spy = ClipboardSpy()
     let (c, _, asr, _, _, hud) = makeController(polisher: intent, clipboard: spy, fieldReader: reader)
     // 第 g 輪：選取模式，指令送出後進延續窗、點別處封存，LLM 還在途
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("改正式一點"), at: 10.5)
-    c.hotkeyReleased(at: 11.0)
+    c.holdEnded(at: 11.0)
     asr.continuation?.finish()
     c.asrStreamEnded(at: 11.1)
     c.userActivityDetected(at: 11.5)
     #expect(!c.ledger.isActive, "前提：第 g 輪已封存")
     // 第 g+1 輪：一般欄位，凍結後的定稿救進剪貼簿
     reader.context = FieldContext(hasFocusedElement: true, caretLocation: 0, fieldIdentity: FieldIdentity(token: 2))
-    c.hotkeyPressed(at: 20.0)
+    c.holdBegan(at: 20.0)
     c.userActivityDetected(at: 20.2)
     c.handleTranscript(.finalized("新的一段"), at: 20.5)
     #expect(hud.rescueNotices == ["已凍結，內容已入剪貼簿"], "前提：第 g+1 輪救援，剪貼簿原本不是救援")

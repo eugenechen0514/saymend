@@ -55,7 +55,7 @@ import Testing
         env.addField("A", text: "", bundleID: "com.foo.app")
         env.addField("U", text: "", subroleUnknown: true, bundleID: "com.slow.app")
         let (c, _, _) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.volatile(""), at: 10.1)        // 事件、不查
         c.handleTranscript(.volatile("一"), at: 10.2)      // 事件、查
         env.focus("U")
@@ -77,8 +77,8 @@ import Testing
         let env = StatefulFieldEnvironment()
         env.addField("A", text: "", bundleID: "com.foo.app")
         let (c, _, _) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)                         // 排空：本段零事件
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)                              // 排空：本段零事件
         c.handleTranscript(.volatile("x"), at: 11.2)       // 排空窗的暫時文字不算
         #expect(c.volatileGateStats == VolatileGateStats())
         #expect(c.lastFlushedVolatileGateStats == nil, "零事件的段落不輸出")
@@ -88,9 +88,9 @@ import Testing
         let env = StatefulFieldEnvironment()
         env.addField("A", text: "", bundleID: "com.foo.app")
         let (c, _, _) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.volatile("一"), at: 10.2)
-        c.hotkeyReleased(at: 11.0)
+        c.holdEnded(at: 11.0)
         #expect(c.lastFlushedVolatileGateStats?.events == 1)
         #expect(c.lastFlushedVolatileGateStats?.gateCalls == 1)
         #expect(c.volatileGateStats == VolatileGateStats(), "輸出後歸零，下一段從頭算")
@@ -101,7 +101,7 @@ import Testing
         env.addField("A", text: "", bundleID: "com.foo.app")
         env.addField("P", text: "", isSecure: true)
         let (c, _, _) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.focus("P")
         c.handleTranscript(.volatile("1"), at: 10.2)
         #expect(!c.ledger.isActive, "前提：暫時文字閘門已硬停（archiveSession 已跑）")

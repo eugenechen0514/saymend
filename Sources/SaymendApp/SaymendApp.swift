@@ -320,7 +320,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
 
         hotkeyMonitor = HotkeyMonitor(
-            hotkey: { [settings] in settings.hotkey },
+            bindings: { [settings] in (settings.holdHotkey, settings.toggleHotkey) },
             isCapturing: { [weak self] in
                 guard let self else { return false }
                 // isEngaged 涵蓋排空窗（finishing）：該窗內的手動打字也必須觸發凍結。
@@ -332,34 +332,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         hotkeyMonitor.isEventOnOwnHUD = { [weak self] point in
             self?.hud.containsScreenPoint(point) ?? false
         }
-        hotkeyMonitor.onPress = { [weak self] t in
+        // CLI 聽寫進行中：開始錄音的熱鍵動作（按住的按下、點按的觸發）＝結束錄音並定稿（ADR 0005），
+        // 不開始熱鍵聽寫——麥克風與辨識引擎正被 CLI 那一段使用。之後的放開／取消到 controller 時它是 idle，自然 no-op。
+        hotkeyMonitor.onHoldBegan = { [weak self] t in
             Task { @MainActor in
                 guard let self else { return }
-                // CLI 聽寫進行中：熱鍵＝結束錄音並定稿（同鎖定聽寫時點一下熱鍵），不開始熱鍵聽寫——
-                // 麥克風與辨識引擎正被 CLI 那一段使用。放開熱鍵時 controller 沒有記到按下，自然 no-op。
                 if self.cliDictation.isActive {
                     self.cliDictation.hotkeyPressed()
                 } else {
-                    // 麥克風權限閘門（輸入裝置 spec §5.8）：現行熱鍵路徑沒有權限檢查，首次授權是靠 AVAudioEngine 開麥時
-                    // 系統自己跳提示；改用 AVCaptureSession 後不再依賴它。沒授權就不轉給 controller——
-                    // 放開熱鍵時 controller 沒記到按下，自然 no-op（同上面 CLI 那段）。
-                    switch MicrophonePermissionGate.decide(AudioCaptureDevices.authorization()) {
-                    case .proceed:
-                        self.controller.hotkeyPressed(at: t)
-                    case .requestAccessAndNotify(let notice):
-                        AVCaptureDevice.requestAccess(for: .audio) { _ in }
-                        self.arbitratedHUD?.present(.notice(notice))
-                    case .notify(let notice):
-                        self.arbitratedHUD?.present(.notice(notice))
-                    }
+                    self.startHotkeyCapture { self.controller.holdBegan(at: t) }
                 }
                 self.refreshStatus()
             }
         }
-        hotkeyMonitor.onRelease = { [weak self] t in
+        hotkeyMonitor.onHoldEnded = { [weak self] t in
             Task { @MainActor in
-                self?.controller.hotkeyReleased(at: t)
+                self?.controller.holdEnded(at: t)
                 self?.refreshStatus()
+            }
+        }
+        hotkeyMonitor.onHoldCancelled = { [weak self] t in
+            Task { @MainActor in
+                self?.controller.holdCancelled(at: t)
+                self?.refreshStatus()
+            }
+        }
+        hotkeyMonitor.onToggle = { [weak self] t in
+            Task { @MainActor in
+                guard let self else { return }
+                if self.cliDictation.isActive {
+                    self.cliDictation.hotkeyPressed()
+                } else {
+                    self.startHotkeyCapture { self.controller.togglePressed(at: t) }
+                }
+                self.refreshStatus()
             }
         }
         hotkeyMonitor.onEscape = { [weak self] in
@@ -502,6 +508,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         guard controller?.activity == .idle, cliDictation?.phase ?? .idle == .idle else { return }
         guard speechFallbackGate.shouldNotify(reason) else { return }
         arbitratedHUD?.present(.notice("朗讀改用系統語音：\(reason)"))
+    }
+
+    /// 熱鍵要開始錄音前的麥克風權限閘門（輸入裝置 spec §5.8）：現行熱鍵路徑沒有權限檢查，首次授權是靠 AVAudioEngine 開麥時
+    /// 系統自己跳提示；改用 AVCaptureSession 後不再依賴它。沒授權就不轉給 controller——
+    /// 之後的放開／取消到 controller 時它沒在錄，自然 no-op（同 CLI 那段）。
+    /// 按住熱鍵的按下與點按熱鍵的觸發都走這裡；點按在錄音中觸發（結束）時權限必然已授予，閘門直接放行。
+    private func startHotkeyCapture(_ start: () -> Void) {
+        switch MicrophonePermissionGate.decide(AudioCaptureDevices.authorization()) {
+        case .proceed:
+            start()
+        case .requestAccessAndNotify(let notice):
+            AVCaptureDevice.requestAccess(for: .audio) { _ in }
+            arbitratedHUD?.present(.notice(notice))
+        case .notify(let notice):
+            arbitratedHUD?.present(.notice(notice))
+        }
     }
 
     private func refreshStatus() {

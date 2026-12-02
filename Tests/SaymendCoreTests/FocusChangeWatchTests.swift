@@ -51,7 +51,7 @@ import Testing
         let spy = ClipboardSpy()
         let (c, asr, hud) = makeStatefulController(env: env, polisher: polisher, clipboard: spy,
                                                    history: history, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.volatile("我的密碼是"), at: 10.3)
         #expect(hud.states.last == .listening(mode: .hold, volatile: "我的密碼是"), "前提：一般欄位照常預覽")
 
@@ -84,7 +84,7 @@ import Testing
         let history = FakeHistory()
         let spy = ClipboardSpy()
         let (c, _, _) = makeStatefulController(env: env, clipboard: spy, history: history, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.userActivityDetected(at: 10.2)                   // 在 A 點一下＝凍結（錄音照常）
         #expect(c.ledger.frozen, "前提：凍結")
 
@@ -110,7 +110,7 @@ import Testing
         env.addField("U", text: "", subroleUnknown: true, bundleID: "com.slow.app")
         let history = FakeHistory()
         let (c, asr, hud) = makeStatefulController(env: env, history: history, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.volatile("一"), at: 10.2)
 
         env.focus("U")
@@ -131,7 +131,7 @@ import Testing
         env.addField("B", text: "", bundleID: "com.foo.app")
         let history = FakeHistory()
         let (c, asr, hud) = makeStatefulController(env: env, history: history, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
 
         env.focus("B")
         c.handleTranscript(.volatile("你好"), at: 10.4)
@@ -150,10 +150,10 @@ import Testing
     @Test func watchingStopsWhenRecordingStopsAndTheDrainStillLands() {
         let env = passwordFixture()
         let (c, asr, _) = makeStatefulController(env: env, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         #expect(env.watchStarts == 1 && env.watchStops == 0, "進入錄音即開始監看")
 
-        c.hotkeyReleased(at: 11.0)                         // hold 放開＝排空窗
+        c.holdEnded(at: 11.0)                              // hold 放開＝排空窗
         #expect(env.watchStarts == 1 && env.watchStops == 1, "停止收音即停止監看")
 
         env.focus("P")
@@ -168,13 +168,13 @@ import Testing
     @Test func resumingFromTheLingerWindowWatchesAgainAndEscStopsItOnce() {
         let env = passwordFixture()
         let (c, _, _) = makeStatefulController(env: env, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
         c.asrStreamEnded(at: 11.2)
         #expect(c.isLingering, "前提：延續窗")
         #expect(env.activeWatchCount == 0, "延續窗不收音、不監看")
 
-        c.hotkeyPressed(at: 12.0)                          // 續聽
+        c.holdBegan(at: 12.0)                              // 續聽
         #expect(env.watchStarts == 2 && env.activeWatchCount == 1)
 
         c.escapePressed()
@@ -187,7 +187,7 @@ import Testing
     func everyWayOutOfRecordingStopsTheWatchExactlyOnce(_ path: String) {
         let env = passwordFixture()
         let (c, _, _) = makeStatefulController(env: env, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         switch path {
         case "esc":
             c.escapePressed()
@@ -200,11 +200,9 @@ import Testing
             env.focus("P", notifyingWatches: false)
             c.handleTranscript(.finalized("1"), at: 10.5)
         case "lockedTap":
-            c.hotkeyReleased(at: 10.1)                     // 點按＝鎖定
-            c.hotkeyPressed(at: 11.0)
-            c.hotkeyReleased(at: 11.1)                     // 再點按＝結束
+            c.togglePressed(at: 11.1)                     // 錄音中觸發點按熱鍵＝結束
         case "silenceTimeout":
-            c.hotkeyReleased(at: 10.1)                     // 鎖定
+            c.holdEnded(at: 10.1)                          // 鎖定
             c.tick(at: 70.5)                               // 60 秒沒有任何辨識事件＝逾時收尾
         case "streamEnded":
             c.asrStreamEnded(at: 10.5)                     // 錄音中 ASR 串流自己結束（沒先送 .failed）
@@ -221,7 +219,7 @@ import Testing
         let env = passwordFixture()
         env.focus("P")                                     // 尚無 watch，不通知任何人
         let (c, _, hud) = makeStatefulController(env: env, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         #expect(hud.states.last == .notice("密碼欄位不聽寫"), "前提：拒絕開 session")
         #expect(env.watchStarts == 0 && env.watchStops == 0)
     }
@@ -231,9 +229,9 @@ import Testing
     @Test func aLateNotificationFromAStoppedWatchDoesNotAbortTheNextSession() {
         let env = passwordFixture()
         let (c, asr, _) = makeStatefulController(env: env, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)                         // 第一段停止監看，進排空窗
-        c.hotkeyPressed(at: 11.5)                          // 排空中按下＝排隊錄音（issue #85），同樣開始監看
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)                              // 第一段停止監看，進排空窗
+        c.holdBegan(at: 11.5)                              // 排空中按下＝排隊錄音（issue #85），同樣開始監看
         #expect(env.watchStarts == 2 && env.activeWatchCount == 1, "前提：排隊的錄音有自己的監看")
 
         env.deliverToStoppedWatches(.secure)
@@ -246,8 +244,8 @@ import Testing
     @Test func aLateNotificationAfterRecordingStoppedIsIgnored() {
         let env = passwordFixture()
         let (c, asr, _) = makeStatefulController(env: env, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
 
         env.deliverToStoppedWatches(.secure)
         c.handleTranscript(.finalized("你好"), at: 11.3)
@@ -265,7 +263,7 @@ import Testing
         let env = passwordFixture()
         env.beforeStartWatching = { env.focus("P", notifyingWatches: false) }
         let (c, asr, hud) = makeStatefulController(env: env, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
 
         #expect(!c.ledger.isActive)
         #expect(asr.cancelCount == 1)
@@ -281,7 +279,7 @@ import Testing
         env.beforeStartWatching = { env.focus("U", notifyingWatches: false) }
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, history: history, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
 
         #expect(!c.ledger.isActive)
         #expect(history.exchanges.map(\.outcomeText) == ["secureUnknown：sessionApp:com.foo.app via:watchStart"])
@@ -292,13 +290,13 @@ import Testing
     @Test func theStartRecheckCostsOneGateQueryOnlyWhenWatching() {
         let watched = passwordFixture()
         let (c1, _, _) = makeStatefulController(env: watched, focusWatcher: watched)
-        c1.hotkeyPressed(at: 10.0)
+        c1.holdBegan(at: 10.0)
         #expect(watched.fieldGateCalls == 1)
         #expect(c1.ledger.isActive, "起點仍是一般欄位：照常聽寫")
 
         let unwatched = passwordFixture()
         let (c2, _, _) = makeStatefulController(env: unwatched)
-        c2.hotkeyPressed(at: 10.0)
+        c2.holdBegan(at: 10.0)
         #expect(unwatched.fieldGateCalls == 0)
     }
 
@@ -306,7 +304,7 @@ import Testing
     @Test func anASRStreamThatEndsOnItsOwnStopsWatching() {
         let env = passwordFixture()
         let (c, _, _) = makeStatefulController(env: env, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("你好"), at: 10.4)
         c.asrStreamEnded(at: 10.6)
         #expect(c.isLingering, "前提：直接進延續窗")
@@ -317,11 +315,11 @@ import Testing
     @Test func eachRecordingTickResyncsAndOtherPhasesDoNot() {
         let env = passwordFixture()
         let (c, _, _) = makeStatefulController(env: env, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.tick(at: 10.25)
         c.tick(at: 10.5)
         #expect(env.resyncCalls == 2)
-        c.hotkeyReleased(at: 11.0)
+        c.holdEnded(at: 11.0)
         c.tick(at: 11.25)
         c.asrStreamEnded(at: 11.3)
         c.tick(at: 11.5)
@@ -333,8 +331,7 @@ import Testing
     @Test func aResyncThatFindsAPasswordFieldAbortsWithoutRunningTheSegmenter() {
         let env = passwordFixture()
         let (c, asr, hud) = makeStatefulController(env: env, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 10.1)                         // 鎖定（逾時只在鎖定模式有意義）
+        c.togglePressed(at: 10.1)                          // 鎖定（逾時只在鎖定模式有意義）
         env.resyncReport = .secure
         c.tick(at: 70.5)                                   // 同一個 tick 斷句器也到了 60 秒逾時
 

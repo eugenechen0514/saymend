@@ -22,7 +22,7 @@ import Testing
         let spy = ClipboardSpy()
         let scheduler = FakeHUDScheduler()
         let (c, _, hud) = makeStatefulController(env: env, clipboard: spy, wrapHUD: arbitrated(scheduler))
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
         env.focus("B")                                     // Tab／頁面 JS：不凍結、session 繼續
         c.handleTranscript(.finalized("第二句"), at: 11.0)  // 寫入前閘門 → fieldChanged → 救援
@@ -46,8 +46,8 @@ import Testing
         let spy = ClipboardSpy()
         let scheduler = FakeHUDScheduler()
         let (c, _, hud) = makeStatefulController(env: env, clipboard: spy, wrapHUD: arbitrated(scheduler))
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)                         // 非 tap → 排空（.hidden，保護期外直通）
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)                              // 非 tap → 排空（.hidden，保護期外直通）
         c.handleTranscript(.finalized("整句"), at: 11.1)
         c.asrStreamEnded(at: 11.2)                         // 相鄰的 MainActor turn 立刻送 .lingering
 
@@ -69,8 +69,8 @@ import Testing
         let spy = ClipboardSpy()
         let scheduler = FakeHUDScheduler()
         let (c, _, hud) = makeStatefulController(env: env, clipboard: spy, wrapHUD: arbitrated(scheduler))
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 10.5)                         // 非 tap → 排空（Whisper 遠端的上傳窗）
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 10.5)                              // 非 tap → 排空（Whisper 遠端的上傳窗）
         c.userActivityDetected(at: 11.0)                   // 上傳中點別處 → 凍結
         c.handleTranscript(.finalized("x"), at: 11.5)      // 遲到的批次結果 → 凍結救援
         c.asrStreamEnded(at: 11.6)                         // 凍結 → 封存 → .hidden
@@ -96,7 +96,7 @@ import Testing
         let spy = ClipboardSpy()
         let scheduler = FakeHUDScheduler()
         let (c, _, hud) = makeStatefulController(env: env, clipboard: spy, wrapHUD: arbitrated(scheduler))
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
         env.focus("B")
         c.handleTranscript(.finalized("第二句"), at: 11.0)

@@ -10,7 +10,6 @@ public final class DictationController {
         case listening(ListeningMode)
     }
 
-    public static let tapThreshold: TimeInterval = 0.3
     /// session 延續窗（規格 §3.4）：正常結束後 8 秒內再按＝同 session 延續
     public static let lingerWindow: TimeInterval = 8.0
 
@@ -144,7 +143,8 @@ public final class DictationController {
     /// session 帳本（測試經 @testable 檢視）
     private(set) var ledger = SessionLedger()
 
-    private var pressedAt: TimeInterval?
+    /// 這次錄音是不是延續窗內按下、接著上一段續聽的（誤觸丟棄時要回到延續窗）
+    private var resumedFromLinger = false
     private var readerTask: Task<Void, Never>?
     /// 60 秒靜音逾時結束：排空後直接封存，不進延續窗（規格 §3.4 逾時＝凍結觸發器）
     private var archiveAfterDrain = false
@@ -267,58 +267,103 @@ public final class DictationController {
 
     // MARK: - 熱鍵事件
 
-    public func hotkeyPressed(at t: TimeInterval) {
+    // 時間判斷（多短算誤觸、怎樣算點一下／點兩下）全在 `HotkeyGestureRecognizer`，這裡只收結果。
+
+    /// 按住熱鍵按下（雙擊為第二下按下）：開始錄音，放開時結束。
+    public func holdBegan(at t: TimeInterval) {
+        startCapture(mode: .hold, at: t)
+    }
+
+    /// 按住熱鍵放開：結束這段錄音。鎖定聽寫中（點按熱鍵開的）不受影響。
+    public func holdEnded(at t: TimeInterval) {
         switch internalPhase {
-        case .idle, .lingering:
-            // lingering：延續窗內按下＝同 session 續聽（帳本延續，規格 §3.4）。
-            pressedAt = t
-            startListening(mode: .hold, at: t)
-        case .finishing:
-            // 上一段排空中按下＝先錄、等排空跑完再接手（issue #85，見 `QueuedCapture`）
-            pressedAt = t
-            queueCapture()
-        case .queued(let q):
-            pressedAt = t
-            // 還在錄：同 `.listening`。已放開、排空仍沒結束又按：再錄一條，接手時接在後面
-            if q.mode == nil { queueCapture() }
-        case .listening:
-            pressedAt = t   // 鎖定模式的潛在「結束 tap」；hold 下的 key repeat 只更新時間
+        case .listening(.hold):
+            endListening(at: t)
+        case .queued(let q) where q.mode == .hold:
+            endQueuedCapture(q)
+        case .idle, .listening(.locked), .finishing, .queued, .lingering:
+            break
         }
     }
 
-    public func hotkeyReleased(at t: TimeInterval) {
-        guard let pressed = pressedAt else { return }
-        let isTap = (t - pressed) < Self.tapThreshold
+    /// 按住熱鍵按太短、或按住期間按了別的鍵：當成誤觸或快捷鍵（例如左 Cmd 當熱鍵時的 ⌘C），這次錄音丟掉。
+    /// 已經有字上屏的話照正常放開處理——不讓使用者說過的話消失。
+    public func holdCancelled(at t: TimeInterval) {
         switch internalPhase {
         case .listening(.hold):
-            if isTap {
-                internalPhase = .listening(.locked)
-                presentListening(mode: .locked, volatile: "")
-            } else {
+            if sawTextThisSession {
                 endListening(at: t)
+            } else {
+                discardCapture(at: t)
             }
-        case .listening(.locked):
-            if isTap { endListening(at: t) }
-        case .queued(var q):
-            // 與 `.listening` 同一套 tap／長按規則，只是放開時辨識還沒開始，只收音
-            switch q.mode {
-            case .hold?:
-                if isTap {
-                    q.mode = .locked
-                    internalPhase = .queued(q)
-                    presentListening(mode: .locked, volatile: "")
-                } else {
-                    endQueuedCapture(q)
-                }
-            case .locked?:
-                if isTap { endQueuedCapture(q) }
-            case nil:
-                break
+        case .queued(var q) where q.mode == .hold:
+            // 排隊中（issue #85）：這次按下錄的那一條還沒交給辨識器，直接丟掉；之前錄好的照樣等排空後接手
+            audio.stop()
+            stopFocusWatch()
+            q.segments.removeLast()
+            if q.segments.isEmpty {
+                internalPhase = .finishing
+                hud.present(.hidden)
+            } else {
+                q.mode = nil
+                internalPhase = .queued(q)
+                hud.present(.transcribing)
             }
-        case .idle, .finishing, .lingering:
+        case .idle, .listening(.locked), .finishing, .queued, .lingering:
             break
         }
-        pressedAt = nil
+    }
+
+    /// 點按熱鍵觸發：沒在錄＝開始鎖定聽寫；正在錄（不論哪種熱鍵開的）＝結束。
+    public func togglePressed(at t: TimeInterval) {
+        switch internalPhase {
+        case .listening:
+            endListening(at: t)
+        case .queued(let q) where q.mode != nil:
+            endQueuedCapture(q)
+        case .idle, .lingering, .finishing, .queued:
+            startCapture(mode: .locked, at: t)
+        }
+    }
+
+    /// 開始錄音的共同入口。lingering：延續窗內按下＝同 session 續聽（帳本延續，規格 §3.4）。
+    /// 排空中＝先錄、等排空跑完再接手（issue #85，見 `QueuedCapture`）；排隊中已放開又按：再錄一條，接手時接在後面。
+    private func startCapture(mode: ListeningMode, at t: TimeInterval) {
+        switch internalPhase {
+        case .idle, .lingering:
+            startListening(mode: mode, at: t)
+        case .finishing:
+            queueCapture(mode: mode)
+        case .queued(let q):
+            if q.mode == nil { queueCapture(mode: mode) }
+        case .listening:
+            break
+        }
+    }
+
+    /// 誤觸丟棄（`holdCancelled`）：停掉錄音與辨識，不出提示（「沒偵測到語音」對誤觸只是噪音）。
+    /// 延續窗內按下的回到延續窗、重新計時——誤觸不該讓使用者失去修正剛才那段的機會；
+    /// 新開的 session 則整個收掉，歷史紀錄也不留（否則左 Cmd 當熱鍵時每次 ⌘C 都會多一筆空紀錄）。
+    private func discardCapture(at t: TimeInterval) {
+        // 被取消的串流若還有遲到的事件：回到的延續窗／待機本來就不收（handleTranscript、asrStreamEnded 的相位守衛）
+        readerTask?.cancel()
+        readerTask = nil
+        segmenter.hardReset()
+        asr.cancel()
+        audio.stop()
+        stopFocusWatch()
+        flushVolatileGateStats()
+        coordinator.reset()
+        if resumedFromLinger {
+            internalPhase = .lingering(until: t + Self.lingerWindow)
+            hud.present(.lingering)
+        } else {
+            if let hid = historySessionID {
+                history?.discardSession(id: hid)
+                historySessionID = nil   // archiveSession 就不會再 finishSession 這一筆
+            }
+            archiveSession()
+        }
     }
 
     /// Esc 因缺 verified AX 而 fail closed 時的提示（issue #21 裁定 3：只提示，不進剪貼簿——按 Esc 就是要丟掉它）
@@ -915,6 +960,7 @@ public final class DictationController {
         do {
             readerTask?.cancel()
             let resuming = isLingering && ledger.isActive   // 延續窗內＝同 session 續聽
+            resumedFromLinger = resuming
             if resuming {
                 // 同 session 不重新 begin，ledger 沿用起始 identity；這次 snapshot 的 token 不採用、當場歸還（issue #43）
                 releaseFieldLease(field.fieldIdentity)
@@ -1015,7 +1061,7 @@ public final class DictationController {
     /// 用輕量閘門而不 snapshot：接手時 `startListening` 會再 snapshot 一次，那時的游標才是續聽或新 session 的
     /// 正確起點（舊串流剩下的定稿還會把游標往後推），這裡先 snapshot 只會多付一次 AX IPC。
     /// 錄音開始後的焦點移動由監看負責，與 `.listening` 相同。
-    private func queueCapture() {
+    private func queueCapture(mode: ListeningMode) {
         switch fieldReader?.fieldGate(sessionIdentity: ledger.fieldIdentity) {
         case .secure?, .secureUnknown?:
             archiveSession()
@@ -1033,11 +1079,11 @@ public final class DictationController {
             hud.present(.notice("無法啟動麥克風"))
             return
         }
-        queued.mode = .hold
+        queued.mode = mode
         internalPhase = .queued(queued)
         startFocusWatch()
         if abortIfFocusMovedBeforeWatching() { return }
-        presentListening(mode: .hold, volatile: "")
+        presentListening(mode: mode, volatile: "")
     }
 
     /// 排隊中放開熱鍵（issue #85）：這一條錄完了，比照 `endListening` 停麥克風與監看；辨識照舊等排空結束才接手。
@@ -1244,8 +1290,8 @@ public final class DictationController {
     /// ASR 辨識失敗（M8 spec §5.3）：不上屏、不入帳本，且必須停錄音＋封存＋最後才通知。
     /// 順序逐字比照 abortForSecureField，三個坑缺一不可：
     /// ① 不封存 → asrStreamEnded 會進 lingering，跳出空的「可修正／復原」窗；
-    /// ② 不 audio.stop() → archiveSession 把 phase 設 idle 後，hotkeyReleased 會落入
-    ///    `case .idle, .finishing, .lingering: break`，endListening 的 stop 永不執行＝麥克風漏開；
+    /// ② 不 audio.stop() → archiveSession 把 phase 設 idle 後，holdEnded 會落入
+    ///    idle 的 `break`，endListening 的 stop 永不執行＝麥克風漏開；
     /// ③ notice 早於 archiveSession → 被其發出的 .hidden 蓋掉（HUDWindowController 開頭 hideTask.cancel）。
     ///
     /// issue #85：排隊中失敗的是**上一段**——排隊的錄音還沒交給辨識器，不是失敗的那一段。

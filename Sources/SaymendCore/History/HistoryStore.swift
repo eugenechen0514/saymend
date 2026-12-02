@@ -97,6 +97,8 @@ public protocol HistoryRecording: AnyObject {
     /// issue #10：辨識品質診斷。與 exchange 分開記，理由見 `ASRDiagnosticRecord`。
     func recordASRDiagnostic(_ record: ASRDiagnosticRecord)
     func finishSession(id: String, finalText: String?)
+    /// 整筆刪掉（含 exchange／診斷，外鍵 cascade）：按住熱鍵誤觸丟棄的那段不留紀錄
+    func discardSession(id: String)
     func recentSessions(limit: Int) -> [HistorySessionRecord]
     func exchanges(sessionID: String) -> [HistoryExchangeRecord]
     func asrDiagnostics(sessionID: String) -> [ASRDiagnosticRecord]
@@ -174,6 +176,12 @@ public final class GRDBHistoryStore: HistoryRecording {
         dbQueue.asyncWrite({ db in
             try db.execute(sql: "UPDATE history_session SET finalText = ? WHERE id = ?",
                            arguments: [finalText, id])
+        }, completion: { _, _ in })
+    }
+
+    public func discardSession(id: String) {
+        dbQueue.asyncWrite({ db in
+            try db.execute(sql: "DELETE FROM history_session WHERE id = ?", arguments: [id])
         }, completion: { _, _ in })
     }
 

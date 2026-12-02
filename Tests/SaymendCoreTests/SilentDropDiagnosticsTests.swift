@@ -44,7 +44,7 @@ import Testing
         let spy = ClipboardSpy()
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, clipboard: spy, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("順便買個午餐"), at: 10.5)
 
         #expect(env.text(in: "A") == "PREVIOUS", "前提：一個字都沒進欄位")
@@ -71,7 +71,7 @@ import Testing
         let (c, _, _, key, _, _) = makeController(polisher: intent, pasteInserter: paste,
                                                   rangeReplacer: FakeRangeReplacer(), clipboard: spy,
                                                   fieldReader: reader, history: history)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("改正式一點"), at: 11.0)
         c.tick(at: 12.6)                                    // 首句：緩衝＋建 task
         let first = c.lastIntentTask
@@ -104,9 +104,9 @@ import Testing
         env.addField("A", text: "", bundleID: "com.foo.app")
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("今天天氣不錯"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)                          // 長按放開 → 排空
+        c.holdEnded(at: 11.0)                               // 長按放開 → 排空
         c.escapePressed()                                   // 排空中 Esc → 封存 → .idle
         #expect(!c.isEngaged, "前提：已回到 idle")
         #expect(history.finished.count == 1, "前提：session 已封存")
@@ -129,7 +129,7 @@ import Testing
         env.addField("P", text: "", isSecure: true, bundleID: "com.foo.app")
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.focus("P")                                      // 焦點被搬進密碼欄（沒有 focusWatcher）
         c.handleTranscript(.finalized("我的密碼是"), at: 10.5)  // 定稿閘門 → .secure → 硬停
         #expect(hud.states.contains(.notice("密碼欄位不聽寫")), "前提：走的是密碼欄硬停")
@@ -152,9 +152,9 @@ import Testing
         polisher.outcome = .newContent("第一句。")
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)
+        c.holdEnded(at: 11.0)
         c.asrStreamEnded(at: 11.1)                          // flush → 潤飾；進延續窗
         await c.lastIntentTask?.value
         #expect(c.isLingering, "前提：在延續窗")
@@ -176,7 +176,7 @@ import Testing
         env.addField("A", text: "", bundleID: "com.foo.app")
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.escapePressed()
         #expect(history.finished.count == 1, "前提：session 已封存")
 
@@ -194,10 +194,10 @@ import Testing
         env.addField("A", text: "", bundleID: "com.foo.app")
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.escapePressed()                                   // A 封存（有 id）
         c.settings.historyEnabled = false
-        c.hotkeyPressed(at: 20.0)
+        c.holdBegan(at: 20.0)
         c.escapePressed()                                   // B 封存（沒有 id）
         c.settings.historyEnabled = true
         #expect(history.sessions.count == 1, "前提：只有 A 有歷史 session")
@@ -220,9 +220,9 @@ import Testing
         polisher.outcome = .newContent("第一句。")
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)
+        c.holdEnded(at: 11.0)
         c.asrStreamEnded(at: 11.1)                          // flush → 潤飾在途；進延續窗
         #expect(c.isLingering, "前提：在延續窗")
         c.userActivityDetected(at: 11.5)                    // 延續窗點擊 → 靜默封存
@@ -252,12 +252,12 @@ import Testing
         polisher.outcomeByRaw = ["第一句": .newContent("第一句。"), "第二句": .newContent("第二句。")]
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)
+        c.holdEnded(at: 11.0)
         c.asrStreamEnded(at: 11.1)
         c.userActivityDetected(at: 11.5)                    // A 封存（outcome 在途）
-        c.hotkeyPressed(at: 20.0)                           // 全新的 session B
+        c.holdBegan(at: 20.0)                               // 全新的 session B
         c.handleTranscript(.finalized("第二句"), at: 20.5)
         c.tick(at: 22.1)                                    // B 的話語閉合（套用排在 A 之後）
         polisher.release()                                  // A 的 outcome 這時才回來
@@ -283,13 +283,13 @@ import Testing
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher, history: history)
         c.settings.historyEnabled = false
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)
+        c.holdEnded(at: 11.0)
         c.asrStreamEnded(at: 11.1)
         c.userActivityDetected(at: 11.5)                    // A 封存（沒有歷史 id）
         c.settings.historyEnabled = true
-        c.hotkeyPressed(at: 20.0)                           // B 有歷史 id
+        c.holdBegan(at: 20.0)                               // B 有歷史 id
         c.handleTranscript(.finalized("第二句"), at: 20.5)
         c.tick(at: 22.1)
         polisher.release()
@@ -310,9 +310,9 @@ import Testing
         polisher.outcome = .newContent("第一句。")
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)
+        c.holdEnded(at: 11.0)
         c.asrStreamEnded(at: 11.1)
         c.userActivityDetected(at: 11.5)                    // 封存（outcome 在途）
         #expect(history.sessions.count == 1, "前提：閉合當下有在記錄")
@@ -336,9 +336,9 @@ import Testing
         let history = FakeHistory()
         let (c, _, asr, key, _, _) = makeController(polisher: intent, rangeReplacer: FakeRangeReplacer(),
                                                     clipboard: spy, fieldReader: reader, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("改正式一點"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)
+        c.holdEnded(at: 11.0)
         asr.continuation?.finish()
         c.asrStreamEnded(at: 11.1)                          // 延續窗（LLM 在途）
         c.userActivityDetected(at: 11.5)                    // 延續窗點別處 ＝ 立即封存
@@ -366,14 +366,14 @@ import Testing
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher,
                                                clipboard: ClipboardSpy(), history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("片段一"), at: 10.5)
         env.focus("B")
         c.handleTranscript(.finalized("片段二"), at: 10.8)  // 部分跳過（.fieldChanged）
         env.focus("A")
         c.tick(at: 12.4)                                    // A 的話語閉合，LLM 卡在 gate
         c.escapePressed()                                   // A 封存
-        c.hotkeyPressed(at: 20.0)                           // 全新的 session B
+        c.holdBegan(at: 20.0)                               // 全新的 session B
         c.handleTranscript(.finalized("新的一句"), at: 20.5)
         c.tick(at: 22.1)
         polisher.release()

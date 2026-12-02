@@ -97,7 +97,7 @@ import WhisperKit
     @Test func finalizedWithQualityWritesDiagnosticImmediately() {
         let history = FakeHistory()
         let (c, _, _, _, _, _) = makeController(history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         // 兩個值刻意取二進位可精確表示的數（-7/8、5/2）：Float 存進 Double 欄位是無損的，
         // 但 `-0.88` 這個 Double 字面值與 `Float(-0.88)` 本來就不相等，用它斷言只會測到浮點表示法。
         c.handleTranscript(.finalized("请不吝点赞 订阅 转发",
@@ -130,7 +130,7 @@ import WhisperKit
     @Test func finalizedWithoutQualityWritesNoDiagnostic() {
         let history = FakeHistory()
         let (c, _, _, _, _, _) = makeController(history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("系統引擎給的字"), at: 10.5)
         #expect(history.diagnostics.isEmpty)
     }
@@ -141,7 +141,7 @@ import WhisperKit
         let history = FakeHistory()
         let (c, _, _, _, _, _) = makeController(history: history)
         c.settings.historyEnabled = false
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("字", quality: .init(minAvgLogprob: -0.5,
                                                           maxCompressionRatio: 1.2,
                                                           segmentCount: 1)),
@@ -158,7 +158,7 @@ import WhisperKit
     @Test func diagnosticsStopWhenHistoryDisabledMidSession() {
         let history = FakeHistory()
         let (c, _, _, _, _, _) = makeController(history: history)
-        c.hotkeyPressed(at: 10.0)                        // historyEnabled 預設 true → session ID 建立
+        c.holdBegan(at: 10.0)                            // historyEnabled 預設 true → session ID 建立
         #expect(c.settings.historyEnabled)
         c.handleTranscript(.finalized("關閉前", quality: .init(minAvgLogprob: -0.5,
                                                             maxCompressionRatio: 1.2,
@@ -181,7 +181,7 @@ import WhisperKit
         let reader = FakeFieldReader()
         let (c, _, _, _, _, _) = makeController(fieldReader: reader, history: history)
         reader.context = FieldContext(hasFocusedElement: true, caretLocation: 0)
-        c.hotkeyPressed(at: 10.0)                        // 一般欄位起手：session 正常開
+        c.holdBegan(at: 10.0)                            // 一般欄位起手：session 正常開
         #expect(!history.sessions.isEmpty)
         reader.context = FieldContext(hasFocusedElement: true, isSecure: true)
         c.handleTranscript(.finalized("我的密碼是",

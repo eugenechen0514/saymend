@@ -1,36 +1,4 @@
-import CoreGraphics
 import Foundation
-
-/// 熱鍵選項（規格 §3.1；修飾鍵需走 CGEventTap）
-public enum HotkeyChoice: String, CaseIterable, Codable, Sendable {
-    case rightCommand
-    case rightOption
-    case rightControl
-
-    public var keyCode: Int64 {
-        switch self {
-        case .rightCommand: return 54
-        case .rightOption: return 61
-        case .rightControl: return 62
-        }
-    }
-
-    public var flagMask: CGEventFlags {
-        switch self {
-        case .rightCommand: return .maskCommand
-        case .rightOption: return .maskAlternate
-        case .rightControl: return .maskControl
-        }
-    }
-
-    public var displayName: String {
-        switch self {
-        case .rightCommand: return "右 Command"
-        case .rightOption: return "右 Option"
-        case .rightControl: return "右 Control"
-        }
-    }
-}
 
 /// OCR 螢幕語境模式（規格 §4.7）。預設 `.off`（opt-in）：螢幕擷取最具侵入性。
 public enum OCRContextMode: String, CaseIterable, Codable, Sendable {
@@ -41,7 +9,7 @@ public enum OCRContextMode: String, CaseIterable, Codable, Sendable {
     /// 一律附加：AX 讀得到前後文也照樣截圖，補上欄位以外的可見文字（如聊天視窗的上方訊息）
     case always
 
-    /// 設定頁顯示字串（文案歸屬 Core，比照 HotkeyChoice.displayName）
+    /// 設定頁顯示字串（文案歸屬 Core，比照 ModifierKey.displayName）
     public var displayName: String {
         switch self {
         case .off: return "關閉"
@@ -78,7 +46,10 @@ public final class AppSettings: @unchecked Sendable {
     public static let ttsOpenAIAPIKeyKey = "ttsOpenAICompatAPIKey"
 
     private enum K {
-        static let hotkey = "hotkey"
+        /// 舊版的單一熱鍵（`rightCommand`／`rightOption`／`rightControl`）：只在升級時讀
+        static let legacyHotkey = "hotkey"
+        static let holdHotkey = "holdHotkey"
+        static let toggleHotkey = "toggleHotkey"
         static let outputLanguage = "outputLanguage"
         static let llmBaseURL = "llmBaseURL"
         static let llmModel = "llmModel"
@@ -153,9 +124,34 @@ public final class AppSettings: @unchecked Sendable {
         self.secrets = secrets
     }
 
-    public var hotkey: HotkeyChoice {
-        get { defaults.string(forKey: K.hotkey).flatMap(HotkeyChoice.init(rawValue:)) ?? .rightCommand }
-        set { defaults.set(newValue.rawValue, forKey: K.hotkey) }
+    /// 按住模式的熱鍵（按下錄、放開停）。沒設過時沿用舊版單一熱鍵（當時按住＝錄音），新安裝預設按住右 Command。
+    public var holdHotkey: HotkeyBinding {
+        get {
+            if let stored = defaults.string(forKey: K.holdHotkey).flatMap(HotkeyBinding.init(storageValue:)) {
+                return stored
+            }
+            return HotkeyBinding(trigger: .single, key: legacyHotkey ?? .rightCommand)
+        }
+        set { defaults.set(newValue.storageValue, forKey: K.holdHotkey) }
+    }
+
+    /// 點按模式的熱鍵（第一次開、第二次關）。預設關閉；按鍵預設右 Option，舊版熱鍵就是右 Option 時改用右 Command，
+    /// 使用者打開時不會一開始就和按住熱鍵衝突。
+    public var toggleHotkey: HotkeyBinding {
+        get {
+            if let stored = defaults.string(forKey: K.toggleHotkey).flatMap(HotkeyBinding.init(storageValue:)) {
+                return stored
+            }
+            return HotkeyBinding(trigger: .off, key: holdHotkey.key == .rightOption ? .rightCommand : .rightOption)
+        }
+        set { defaults.set(newValue.storageValue, forKey: K.toggleHotkey) }
+    }
+
+    /// 舊版設定只有三個值，raw value 與 `ModifierKey` 同名
+    private var legacyHotkey: ModifierKey? {
+        guard let raw = defaults.string(forKey: K.legacyHotkey),
+              ["rightCommand", "rightOption", "rightControl"].contains(raw) else { return nil }
+        return ModifierKey(rawValue: raw)
     }
 
     public var outputLanguage: OutputLanguage {
