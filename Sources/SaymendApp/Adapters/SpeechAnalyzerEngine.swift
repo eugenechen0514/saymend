@@ -78,6 +78,7 @@ final class SpeechAnalyzerEngine: ASREngine, ContextBiasable {
 
                     // 音訊泵：轉檔成 analyzer 要的格式
                     var converter: AVAudioConverter?
+                    var fedInputs = 0
                     for await chunk in audio {
                         let src = chunk.buffer
                         if converter == nil {
@@ -86,10 +87,16 @@ final class SpeechAnalyzerEngine: ASREngine, ContextBiasable {
                         guard let converter,
                               let out = Self.convert(src, with: converter, to: analyzerFormat) else { continue }
                         inputBuilder.yield(AnalyzerInput(buffer: out))
+                        fedInputs += 1
                     }
                     // 音訊正常結束：請 analyzer 排空所有 finalized 再收尾
                     inputBuilder.finish()
                     try await analyzer.finalizeAndFinishThroughEndOfInput()
+                    // 一包都沒餵進去時（輸入裝置 watchdog 判定沒有聲音資料、開麥後還沒收到資料就斷線），
+                    // `transcriber.results` 永遠不會結束：finalize 會立刻返回，`cancelAndFinishNow()` 也收不掉
+                    // （macOS 27 實測）。不取消讀結果的 Task，事件串流就不會收尾，聽寫會一直卡在辨識中。
+                    // 沒有輸入就不會有結果，直接取消即可；有餵過資料時照常等它排空。
+                    if fedInputs == 0 { resultTask.cancel() }
                     _ = await resultTask.value
                 } catch {
                     continuation.finish()
