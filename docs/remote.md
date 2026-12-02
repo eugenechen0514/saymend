@@ -122,6 +122,7 @@ Any other subcommand or argument is rejected and never reaches the control inter
   - The forward adds `ControlPath=none`: it always uses its own connection. On a shared master the forward would live in that master and survive turning the switch off or quitting the app.
 - Each connection opens three SSH connections (install, forward, check). Install and check can reuse a master you already have open; the forward is always a new connection.
 - Each host accepts at most 16 concurrent requests; extra connections are closed right away, so a runaway remote can't exhaust the app's file descriptors.
+- Of those, at most 12 can be long-lived `saymend events` streams; the rest are kept for `say`, `dictate` and `status`. Every Claude Code session on the host that loads the mod may hold one events stream, so with many sessions open, reading aloud and dictation still get through. An events request over the limit gets the CLI contract's busy reply: `saymend: 同時開著的 saymend events 已達上限（12）` on stderr, plus an error object with `code` `busy` on stdout under `--json`, and exit 4.
 
 ## 7. History: the original Python bridge
 
@@ -202,7 +203,14 @@ The bridge's `say` now goes through the app's speech service, and the remote cli
   - `RemoteClientEndToEndTests`: the real Python client runs `saymend say -v …`; the text and voice reach the Mac just like with `say`, and it exits 3 when the Mac can't be reached.
   - Mutations: "client disconnect doesn't cancel the speech" and "the client doesn't map `saymend say`" were both caught.
 
-### Not yet verified on the real machine
+### Events stream limit (2026-12-02)
+
+Why: on 2026-12-02 from 18:35 to 21:55, more than 40 Claude Code sessions were open at once on `woow-k3s-2` (started by omnigent in tmux). Each loaded saymend-voice and held a `saymend events` stream, filling all 16 slots; the rest retried every 60 seconds, and the Mac logged about 4,900 "同時進行的請求已達上限（16）" rejections. During that time the host's `say` and `dictate` were rejected too.
+
+- Automated test: `RemoteBridgeServerTests/eventStreamsAreCappedSoOtherRequestsStillGetThrough`. With a limit of 4 and 2 for events: the third events stream gets busy (exit 4, the `--json` error object, stderr and the log line) while `status` still exits 0; after one events stream disconnects, a new one gets in.
+- All 4 mutations were caught: no events limit check, not releasing the slot on disconnect, going back to exit 2 (the mod would take it for an old CLI), and no error object under `--json`.
+- The mod also stops holding an events stream while voice mode is off (the matching claude-code-mods PR); the two changes together cut the number of connections at the source.
+
 
 These situations only have automated tests and haven't been deliberately triggered on the real machine:
 

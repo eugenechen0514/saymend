@@ -120,6 +120,7 @@ client 的原始檔是這個 repo 的 `Resources/remote/saymend_remote.py`，打
   - 轉發加 `ControlPath=none`：一律用自己的連線。共用 master 時轉發會掛在那個 master 上，關開關或結束 app 都收不掉。
 - 每次連線會開三條 SSH 連線（安裝、轉發、檢查）。安裝與檢查可以沿用你已經開著的 master，轉發一定是新連線。
 - 每台主機同時最多 16 個請求，超過的連線直接關掉，免得遠端失控時把 app 的 fd 用光。
+- 其中長駐的 `saymend events` 最多 12 條，剩下的名額留給 `say`、`dictate`、`status`。遠端每個開著 mod 的 Claude Code session 都可能連著一條 events；session 一多，朗讀與聽寫也不會被擠掉。超過的 events 照 CLI 契約回忙碌：stderr 印 `saymend: 同時開著的 saymend events 已達上限（12）`，`--json` 時 stdout 另印 `code` 為 `busy` 的 error 物件，exit 4。
 
 ## 7. 來歷：原本的 Python 橋接
 
@@ -200,7 +201,14 @@ client 的原始檔是這個 repo 的 `Resources/remote/saymend_remote.py`，打
   - `RemoteClientEndToEndTests`：真的 Python client 執行 `saymend say -v …`，文字與語音和 `say` 一樣送到 Mac；連不上 Mac 時回 exit 3。
   - mutation：「client 斷線不取消朗讀」與「client 不轉 `saymend say`」都被抓到。
 
-### 還沒實機驗的
+### events 名額上限（2026-12-02）
+
+起因：2026-12-02 18:35～21:55，`woow-k3s-2` 上同時開著 40 多個 Claude Code session（由 omnigent 在 tmux 裡開的）。每個都載入 saymend-voice，各連著一條 `saymend events`，把 16 個名額佔滿；其餘的每 60 秒重試，Mac 端記了約 4900 次「同時進行的請求已達上限（16）」。這段期間遠端的 `say`、`dictate` 也一樣被拒。
+
+- 自動化測試：`RemoteBridgeServerTests/eventStreamsAreCappedSoOtherRequestsStillGetThrough`。上限設 4、events 設 2：第 3 條 events 回 busy（exit 4、`--json` 的 error 物件、stderr 與紀錄），同時 `status` 照常 exit 0；一條 events 斷線後，新的 events 可以進來。
+- mutation 4 項都被抓到：不檢查 events 上限、斷線不讓出名額、改回 exit 2（mod 會誤判成舊版 CLI）、`--json` 不印 error 物件。
+- mod 端另外改成語音模式關著時不連 events（claude-code-mods 的對應 PR），兩邊一起才能從根本減少連線數。
+
 
 下面這些情況只有自動化測試，實機上沒有刻意觸發過：
 

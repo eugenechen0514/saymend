@@ -27,10 +27,13 @@ public final class RemoteBridgeServer: @unchecked Sendable {
         /// 同時進行的請求上限。每條連線佔一個 fd 與執行緒；遠端失控（或被 prompt injection 的程式）
         /// 一直開連線時，不能把整個 app 的 fd 用光（GUI app 的預設上限只有 256）。
         public var maxSessions: Int
+        /// 其中長駐的 `saymend events` 最多幾條。要比 `maxSessions` 小：遠端每個開著 mod 的 Claude Code
+        /// session 都可能連著一條 events，剩下的名額留給 `say`、`dictate`、`status`，朗讀與聽寫才不會被擠掉。
+        public var maxEventStreams: Int
 
         public init(socketPath: String, origin: String, appVersion: String, sayPath: String = "/usr/bin/say",
                     speech: (any SpeechSpeaking)? = nil, requestTimeout: Double = 10, interruptGrace: Double = CLIRunner.defaultInterruptGrace,
-                    maxSessions: Int = 16) {
+                    maxSessions: Int = 16, maxEventStreams: Int = 12) {
             self.socketPath = socketPath
             self.origin = origin
             self.appVersion = appVersion
@@ -39,6 +42,7 @@ public final class RemoteBridgeServer: @unchecked Sendable {
             self.requestTimeout = requestTimeout
             self.interruptGrace = interruptGrace
             self.maxSessions = maxSessions
+            self.maxEventStreams = maxEventStreams
         }
     }
 
@@ -51,6 +55,8 @@ public final class RemoteBridgeServer: @unchecked Sendable {
     private var socketInode: ino_t?
     private let lock = NSLock()
     private var sessions: [ObjectIdentifier: BridgeSession] = [:]
+    /// 已占用 events 名額的連線（`sessions` 的子集合）
+    private var eventStreams: Set<ObjectIdentifier> = []
     private var stopped = false
 
     /// - Parameters:
@@ -115,7 +121,8 @@ public final class RemoteBridgeServer: @unchecked Sendable {
             }
             var tv = timeval(tv_sec: 5, tv_usec: 0)
             _ = setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
-            let session = BridgeSession(fd: cfd, configuration: configuration, connectControl: connectControl, log: log)
+            let session = BridgeSession(fd: cfd, configuration: configuration, connectControl: connectControl, log: log,
+                                        admitEventStream: { [weak self] s in self?.admitEventStream(s) ?? false })
             lock.lock()
             if stopped {
                 lock.unlock()
@@ -139,9 +146,18 @@ public final class RemoteBridgeServer: @unchecked Sendable {
         }
     }
 
+    /// events 串流要另外占一個名額；滿了回 false。
+    private func admitEventStream(_ session: BridgeSession) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard eventStreams.count < configuration.maxEventStreams else { return false }
+        eventStreams.insert(ObjectIdentifier(session))
+        return true
+    }
+
     private func remove(_ session: BridgeSession) {
         lock.lock()
         sessions.removeValue(forKey: ObjectIdentifier(session))
+        eventStreams.remove(ObjectIdentifier(session))
         lock.unlock()
     }
 }
@@ -152,6 +168,8 @@ final class BridgeSession: @unchecked Sendable {
     private let configuration: RemoteBridgeServer.Configuration
     private let connectControl: (String) throws -> Int32
     private let log: @Sendable (String) -> Void
+    /// 向 server 要一個 events 名額
+    private let admitEventStream: (BridgeSession) -> Bool
 
     /// 狀態旗標的鎖。**不在寫入 socket 時持有**：對端不讀時寫入最多卡 5 秒（SO_SNDTIMEO），
     /// 那段期間 `disconnect()`（main thread 上關開關、app 結束）仍要能立刻 shutdown。
@@ -166,11 +184,13 @@ final class BridgeSession: @unchecked Sendable {
     private let watcherDone = DispatchSemaphore(value: 0)
 
     init(fd: Int32, configuration: RemoteBridgeServer.Configuration,
-         connectControl: @escaping (String) throws -> Int32, log: @escaping @Sendable (String) -> Void) {
+         connectControl: @escaping (String) throws -> Int32, log: @escaping @Sendable (String) -> Void,
+         admitEventStream: @escaping (BridgeSession) -> Bool) {
         self.fd = fd
         self.configuration = configuration
         self.connectControl = connectControl
         self.log = log
+        self.admitEventStream = admitEventStream
     }
 
     /// 由 server 呼叫（關掉開關、app 結束）：等同 client 離開。
@@ -192,6 +212,10 @@ final class BridgeSession: @unchecked Sendable {
             return
         case .success(let r):
             request = r
+        }
+        if case .saymend(let args) = request, request.isEventStream, !admitEventStream(self) {
+            rejectBusy("同時開著的 saymend events 已達上限（\(configuration.maxEventStreams)）", json: args.contains("--json"))
+            return
         }
         startWatcher()
         let outcome: String
@@ -224,6 +248,14 @@ final class BridgeSession: @unchecked Sendable {
                 return nil
             }
         }
+    }
+
+    /// 照 CLI 契約回「忙碌」（exit 4）。mod 會稍後重試，不會誤判成舊版 CLI（那是 exit 2）。
+    private func rejectBusy(_ reason: String, json: Bool) {
+        log("拒絕：\(reason)")
+        if json { send(.out(ControlMessage.error(code: .busy, message: reason).encoded() + "\n")) }
+        send(.err("saymend: \(reason)\n"))
+        send(.exit(ControlErrorCode.busy.exitCode))
     }
 
     // MARK: - saymend

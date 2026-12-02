@@ -118,6 +118,12 @@ public enum RemoteBridgeRequest: Equatable, Sendable {
         }
     }
 
+    /// 長駐的 `saymend events` 串流：另有名額上限（`RemoteBridgeServer.Configuration.maxEventStreams`）。
+    public var isEventStream: Bool {
+        if case .saymend(let args) = self { return args.first == "events" }
+        return false
+    }
+
     /// 紀錄用的摘要：只有指令名稱與字數，**不含聽寫或朗讀的內容**。
     public var logSummary: String {
         switch self {

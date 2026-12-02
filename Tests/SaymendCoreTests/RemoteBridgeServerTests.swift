@@ -118,7 +118,7 @@ final class BridgeHarness {
     let logs = LockedLines()
 
     init(origin: String = "devbox", sayScript: String? = nil, speech: (any SpeechSpeaking)? = nil,
-         interruptGrace: Double = 2, maxSessions: Int = 16) throws {
+         interruptGrace: Double = 2, maxSessions: Int = 16, maxEventStreams: Int = 12) throws {
         dir = RemoteTestPaths.makeDir("srb")
         bridgeSocket = dir + "/remote/h.sock"
         cli = makeCLI()
@@ -136,7 +136,8 @@ final class BridgeHarness {
         let control = self.control
         bridge = RemoteBridgeServer(
             configuration: .init(socketPath: bridgeSocket, origin: origin, appVersion: "9.9.9", sayPath: sayPath,
-                                 speech: speech, interruptGrace: interruptGrace, maxSessions: maxSessions),
+                                 speech: speech, interruptGrace: interruptGrace, maxSessions: maxSessions,
+                                 maxEventStreams: maxEventStreams),
             connectControl: { try control.connectInProcess(origin: $0) },
             log: { logs.append($0) })
         try bridge.start()
@@ -353,6 +354,41 @@ final class BridgeHarness {
         #expect(await remoteWaitUntil { third.ended })
         #expect(third.lines.isEmpty, "超過上限：不處理、直接關")
         #expect(h.logs.lines.contains { $0.contains("上限") })
+    }
+
+    /// 遠端開著很多 Claude Code session（每個都連著 events）時，events 另有上限，
+    /// 留下的名額給朗讀、聽寫與 status：超過的 events 照 CLI 契約回忙碌（exit 4），其他請求照常
+    @Test func eventStreamsAreCappedSoOtherRequestsStillGetThrough() async throws {
+        let h = try BridgeHarness(maxSessions: 4, maxEventStreams: 2)
+        defer { h.shutdown() }
+        let events = #"{"v":1,"cmd":"saymend","args":["events","--json"]}"#
+        let held = try (0..<2).map { _ in try h.send(events) }
+        defer { held.forEach { $0.disconnect() } }
+        for c in held { #expect(await remoteWaitUntil { c.lines.count == 1 }, "第一行 state：已占名額") }
+
+        let third = try h.send(events)
+        #expect(await remoteWaitUntil { third.ended })
+        let frames = DecodedFrame.decode(third.lines)
+        #expect(frames.last == .exit(4))
+        let out = frames.compactMap { frame -> String? in
+            if case .out(let s) = frame { return s }
+            return nil
+        }.joined()
+        #expect(out.contains(#""type":"error""#) && out.contains(#""code":"busy""#), "--json：stdout 一行 busy 的 error 物件")
+        #expect(frames.contains(.err("saymend: 同時開著的 saymend events 已達上限（2）\n")))
+        #expect(h.logs.lines.contains("拒絕：同時開著的 saymend events 已達上限（2）"))
+
+        let status = try h.send(#"{"v":1,"cmd":"saymend","args":["status","--json"]}"#)
+        #expect(await remoteWaitUntil { status.ended })
+        #expect(DecodedFrame.decode(status.lines).last == .exit(0), "events 滿了，status 照常")
+
+        // 一條 events 斷線就讓出名額
+        held[0].disconnect()
+        #expect(await remoteWaitUntil { h.bridge.activeSessionCount == 1 })
+        let again = try h.send(events)
+        defer { again.disconnect() }
+        #expect(await remoteWaitUntil { again.lines.count == 1 })
+        #expect(!again.ended)
     }
 
     /// 對端不讀、寫入卡住時，關開關（main thread 上的 stop）不能被卡住的寫入擋住
