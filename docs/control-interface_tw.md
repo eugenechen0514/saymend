@@ -225,3 +225,22 @@ CLI 聽寫與熱鍵聽寫共用同一組麥克風、辨識引擎與 HUD（辨識
   - `Tests/SaymendCoreTests/ControlPresenceSocketTests.swift`：真 socket＋真 `ControlServer`＋真 `ControlService`，斷線經 server 偵測 EOF → `peerClosed` 的真實路徑遞減；線上送不合法 tag 回 `usage` 且不計數。
 - 真 CLI 行程（預設跳過的 `ControlPresenceCLIProcessHarness`；`SAYMEND_CLI_BINARY=<新版 CLI> SAYMEND_OLD_CLI_BINARY=<0.1.0 CLI>`）：起兩個 `saymend events --json --presence loop` 與一個不宣告的觀察者，觀察者看到 `{}` → `{"loop":2}`；`kill -9` 其中一個 → `{"loop":1}`；另一個收 SIGTERM（exit 5）→ `{}`；`status --json` 帶 `"presence":{}`；不合法 tag exit 2。0.1.0 的 CLI：`events --json --presence loop` exit 2；`events --json` 接新版 app 照常輸出、沒有 `presence` 欄位。
 - **沒驗的**：沒有在執行中的 Saymend.app（實機打包版）上驗；沒有接 mod 驗證它的退回路徑。
+
+## 6. 驗證紀錄：朗讀 `saymend say`（2026-12-01～02，`feat/tts-providers`，PR #105）
+
+- 單元測試：`swift test` 全綠（SaymendCore 1118 項，含預設跳過的 harness；SaymendControl 66 項；SaymendApp 175 項）。新增的測試：
+  - `Tests/SaymendControlTests/SayCommandTests.swift`：`say` 請求與 `spoken` 回覆的字面形狀；`-v`／`--voice`／`--voice=`／`--` 的寫法，以及不合法參數回 exit 2；真 socket 的 CLI 端到端，退回時 stderr 印原因、仍 exit 0。
+  - `Tests/SaymendCoreTests/SpeechProviderTests.swift`：MiniMax 與 OpenAI compatible 的 request 欄位、錯誤碼對應；服務回「不支援 mp3」時自動改要 wav；模型清單解析；依檔頭判斷 mp3／wav。
+  - `Tests/SaymendCoreTests/SpeechServiceTests.swift`：切段、播放時預先合成下一段、從失敗的那一段起退回系統語音、試聽不退回、取消、雲端 provider 不看 `-v`。同一個檔案另有 `SpeechTextSplitterTests`、`SystemSayRunnerTests`、`SpeechSettingsTests`。
+  - `Tests/SaymendCoreTests/ControlServiceSpeechTests.swift`：連線斷了就停止朗讀，也不再回任何東西。
+- mutation 9 項全部被抓到：拿掉退回、退回時從頭唸、拿掉預先合成、雲端 provider 照 `-v` 改用系統語音、斷線不取消（控制介面與遠端橋接各一項）、speed 一律送出、CLI 不印退回原因、遠端 client 不轉 `saymend say`。
+- 預設跳過的 harness：
+  - `OpenRouterLiveHarness`（`SAYMEND_OPENROUTER_KEY=<key>`）：對真的 OpenRouter 只合成、不播放。模型清單列出各模型支援的語音；`hexgrad/kokoro-82m` 回 mp3；`google/gemini-2.5-flash-tts` 自動改要 wav；語音名稱填錯時，錯誤訊息講得出原因。
+  - `SpeechSettingsSnapshot`（`SAYMEND_SNAPSHOT_DIR=<資料夾>`）：三個 provider 的設定頁畫成 PNG，檢查過版面。
+- 實機（Eugene；含 #105 的打包版，裝在 `/Applications`）：
+  - 「設定 › 朗讀」三種 provider 的試聽都有出聲：系統語音、MiniMax、OpenAI compatible（OpenRouter）。
+  - 退回：把 MiniMax 的 API key 故意改錯，再讓 Claude Code 朗讀一則回覆。app log 記下 MiniMax 回「API key 無效」（1004），接著改用系統語音唸完，HUD 也顯示了原因。
+  - Claude Code 的 saymend-voice 0.8.1 沒設 `speaker`：`/saymend status` 顯示 `speaker: saymend say`，回覆經 `saymend say` 唸出來。遠端主機的情境見 [remote_tw.md](remote_tw.md) 第 8 節。
+- **沒驗的**：
+  - OpenAI 官方的 API 沒有實機試過；OpenAI compatible 只試了 OpenRouter。
+  - 朗讀到一半中斷（CLI 被結束、連線斷了）只有自動化測試，實機上沒有刻意驗過。

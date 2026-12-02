@@ -225,3 +225,22 @@ Recorded according to the existing "記錄聽寫歷史" (record dictation histor
   - `Tests/SaymendCoreTests/ControlPresenceSocketTests.swift`: real socket + real `ControlServer` + real `ControlService`; disconnects decrement through the real path (the server sees EOF → `peerClosed`); an invalid tag on the wire gets `usage` and isn't counted.
 - Real CLI processes (`ControlPresenceCLIProcessHarness`, skipped by default; `SAYMEND_CLI_BINARY=<new CLI> SAYMEND_OLD_CLI_BINARY=<0.1.0 CLI>`): two `saymend events --json --presence loop` processes plus an observer without a tag; the observer sees `{}` → `{"loop":2}`; `kill -9` on one → `{"loop":1}`; SIGTERM on the other (exit 5) → `{}`; `status --json` carries `"presence":{}`; an invalid tag exits 2. The 0.1.0 CLI: `events --json --presence loop` exits 2; `events --json` against the new app prints as usual, without a `presence` field.
 - **Not verified**: not run against a running Saymend.app (a packaged build on the real machine); the mod's fallback path was not exercised.
+
+## 6. Verification record: reading aloud with `saymend say` (2026-12-01 to 12-02, `feat/tts-providers`, PR #105)
+
+- Unit tests: `swift test` all green (SaymendCore 1118 tests, including the harnesses that are skipped by default; SaymendControl 66; SaymendApp 175). New tests:
+  - `Tests/SaymendControlTests/SayCommandTests.swift`: literal shapes of the `say` request and the `spoken` reply; the `-v` / `--voice` / `--voice=` / `--` forms, and exit 2 for invalid options; CLI end to end over a real socket, where a fallback prints the reason on stderr and still exits 0.
+  - `Tests/SaymendCoreTests/SpeechProviderTests.swift`: request fields and error-code mapping for MiniMax and OpenAI compatible; switching to wav automatically when the service says mp3 isn't supported; model-list parsing; detecting mp3 / wav from the file header.
+  - `Tests/SaymendCoreTests/SpeechServiceTests.swift`: splitting into segments, synthesizing the next segment while the current one plays, falling back to the system voice from the failed segment onward, no fallback for 試聽 (Preview), cancellation, and cloud providers ignoring `-v`. The same file also holds `SpeechTextSplitterTests`, `SystemSayRunnerTests` and `SpeechSettingsTests`.
+  - `Tests/SaymendCoreTests/ControlServiceSpeechTests.swift`: a closed connection stops the speech and gets nothing more.
+- All 9 mutations were caught: no fallback, fallback from the start, no synthesizing ahead, a cloud provider switching to the system voice because of `-v`, no cancel on disconnect (one each for the control interface and the remote bridge), always sending speed, the CLI not printing the fallback reason, and the remote client not mapping `saymend say`.
+- Harnesses skipped by default:
+  - `OpenRouterLiveHarness` (`SAYMEND_OPENROUTER_KEY=<key>`): synthesizes against the real OpenRouter without playing anything. The model list includes each model's voices; `hexgrad/kokoro-82m` returns mp3; `google/gemini-2.5-flash-tts` switches to wav automatically; a wrong voice name gets an error that says why.
+  - `SpeechSettingsSnapshot` (`SAYMEND_SNAPSHOT_DIR=<dir>`): the settings tab for each of the three providers rendered to PNG to check the layout.
+- On the real machine (Eugene; a packaged build containing #105, installed in `/Applications`):
+  - **試聽** (Preview) in Settings › 朗讀 (Read aloud) played sound for all three providers: system voice, MiniMax, and OpenAI compatible (OpenRouter).
+  - Fallback: with a deliberately wrong MiniMax API key, Claude Code had a reply read aloud. The app log recorded MiniMax answering "API key invalid" (1004); the system voice then read the reply to the end, and the HUD showed the reason.
+  - saymend-voice 0.8.1 in Claude Code without a `speaker`: `/saymend status` shows `speaker: saymend say`, and replies were read through `saymend say`. For a remote host, see section 8 of [remote.md](remote.md).
+- **Not verified**:
+  - The official OpenAI API was not tried on the real machine; OpenAI compatible was only tried with OpenRouter.
+  - Stopping in the middle of speech (the CLI ended, the connection closed) has automated tests only and was not deliberately tried on the real machine.
