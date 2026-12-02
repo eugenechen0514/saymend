@@ -87,6 +87,10 @@ public final class AppSettings: @unchecked Sendable {
         static let styleRulesOverride = "styleRulesOverride"
         static let historyEnabled = "historyEnabled"
         static let remoteHosts = "remoteHosts"
+        // 聽寫用的輸入裝置（輸入裝置 spec §5.2）。key 名一旦改動，使用者的選擇就等同被清空，
+        // `AudioInputDeviceTests` 以字面值釘住。
+        static let audioInputDeviceUID = "audioInputDeviceUID"
+        static let audioInputDeviceName = "audioInputDeviceName"
         // 朗讀（設定 › 朗讀）
         static let ttsProviderKind = "ttsProviderKind"
         static let ttsSystemVoice = "ttsSystemVoice"
@@ -381,6 +385,25 @@ public final class AppSettings: @unchecked Sendable {
             return (v?.isEmpty ?? true) ? nil : v
         }
         set { defaults.set(newValue ?? "", forKey: K.styleRulesOverride) }
+    }
+
+    /// 聽寫用的輸入裝置（輸入裝置 spec §5.2）。沒有值＝系統預設。
+    /// **只有 App 的 `AudioDeviceCatalog` 會寫它**（選單列與設定頁都經由 catalog 改選擇）；收音元件開麥時讀它。
+    public var audioInputSelection: AudioInputSelection {
+        get {
+            guard let uid = defaults.string(forKey: K.audioInputDeviceUID), !uid.isEmpty else { return .systemDefault }
+            return .device(uid: uid, lastKnownName: defaults.string(forKey: K.audioInputDeviceName) ?? uid)
+        }
+        set {
+            switch newValue {
+            case .systemDefault:
+                defaults.removeObject(forKey: K.audioInputDeviceUID)
+                defaults.removeObject(forKey: K.audioInputDeviceName)
+            case .device(let uid, let name):
+                defaults.set(uid, forKey: K.audioInputDeviceUID)
+                defaults.set(name, forKey: K.audioInputDeviceName)
+            }
+        }
     }
 
     /// 聽寫歷史開關（規格 §4.9；預設開，供回查除錯）

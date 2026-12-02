@@ -37,6 +37,8 @@ mod ──(執行)──▶ saymend CLI ──(unix socket, NDJSON v1)──▶ 
 
 請 app 開始一段 **CLI 來源**的聽寫，阻塞到結束。
 
+用的是設定裡選的輸入裝置，與熱鍵聽寫相同（指定的裝置不在時改用系統預設）。
+
 ```json
 {"v":1,"type":"started"}
 {"v":1,"type":"partial","text":"今天天氣"}

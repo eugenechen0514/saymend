@@ -41,6 +41,7 @@ Packaging also puts the `saymend` CLI into `Saymend.app/Contents/Helpers/` and c
 - **Dictation history (M4)**: SQLite records sessions / transcripts / results, which you can review and copy in Settings; it can be turned off, and the retention period (in days) is configurable.
 - **Selectable core modes (M5)**: 4 built-in modes (plain dictation cleanup / verbatim transcript / answering assistant / concise + formal rewrite) plus create/edit/delete for custom modes; quick switching from the menu bar, per-app binding, and a global default. Resolution priority: this dictation > per-app > global > built-in.
 - **Reading aloud**: the 「朗讀」 (Read aloud) settings tab picks the text-to-speech provider: the system voice (macOS `say`), MiniMax, or an OpenAI-compatible service (for example OpenRouter), with a preview button. When a cloud provider fails, the system voice finishes reading and the HUD shows why. `saymend say` and `say` from remote hosts both use this setting.
+- **Input device**: choose a microphone, or a virtual device such as BlackHole, from the menu bar's 「輸入裝置」 (Input device) submenu or Settings › 一般 (General) › 聽寫 (Dictation); by default Saymend follows the system input. If the chosen device is missing, can't be opened, or sends no audio, Saymend falls back to the system default and the HUD says why.
 
 ## With Claude Code (saymend-voice)
 

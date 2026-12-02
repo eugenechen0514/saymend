@@ -24,6 +24,8 @@ struct SettingsView: View {
     let remote: RemoteBridgeManager?
     /// 朗讀（設定 › 朗讀的試聽）；nil＝預覽態，試聽停用
     let speech: SpeechService?
+    /// 輸入裝置（輸入裝置 spec §6.1）；nil＝預覽態，不顯示「輸入裝置」
+    let audioCatalog: AudioDeviceCatalog?
 
     init(settings: AppSettings,
          vocab: (any VocabStore)? = nil,
@@ -38,10 +40,12 @@ struct SettingsView: View {
          whisperLocalProgress: @escaping @MainActor () async -> ModelLoadProgress? = { nil },
          whisperLocalLastLoad: @escaping @MainActor () async -> CompletedLoad? = { nil },
          remote: RemoteBridgeManager? = nil,
-         speech: SpeechService? = nil) {
+         speech: SpeechService? = nil,
+         audioCatalog: AudioDeviceCatalog? = nil) {
         self.settings = settings
         self.remote = remote
         self.speech = speech
+        self.audioCatalog = audioCatalog
         self.vocab = vocab
         self.history = history
         self.coreModes = coreModes
@@ -62,7 +66,8 @@ struct SettingsView: View {
                                whisperLocalUnload: whisperLocalUnload,
                                whisperLocalState: whisperLocalState,
                                whisperLocalProgress: whisperLocalProgress,
-                               whisperLocalLastLoad: whisperLocalLastLoad)
+                               whisperLocalLastLoad: whisperLocalLastLoad,
+                               audioCatalog: audioCatalog)
                 .tabItem { Label("一般", systemImage: "gearshape") }
             CoreModeSettingsTab(store: coreModes)
                 .tabItem { Label("核心模式", systemImage: "square.stack.3d.up") }
@@ -95,6 +100,8 @@ struct GeneralSettingsTab: View {
     let whisperLocalState: @MainActor () async -> ModelLoadState
     let whisperLocalProgress: @MainActor () async -> ModelLoadProgress?
     let whisperLocalLastLoad: @MainActor () async -> CompletedLoad?
+    /// 輸入裝置（輸入裝置 spec §6.1）；nil＝不顯示「輸入裝置」
+    let audioCatalog: AudioDeviceCatalog?
 
     @State private var hotkey: HotkeyChoice
     @State private var language: OutputLanguage
@@ -148,8 +155,10 @@ struct GeneralSettingsTab: View {
          whisperLocalUnload: @escaping () -> Void = {},
          whisperLocalState: @escaping @MainActor () async -> ModelLoadState = { .idle },
          whisperLocalProgress: @escaping @MainActor () async -> ModelLoadProgress? = { nil },
-         whisperLocalLastLoad: @escaping @MainActor () async -> CompletedLoad? = { nil }) {
+         whisperLocalLastLoad: @escaping @MainActor () async -> CompletedLoad? = { nil },
+         audioCatalog: AudioDeviceCatalog? = nil) {
         self.settings = settings
+        self.audioCatalog = audioCatalog
         self.detector = detector
         self.tester = tester
         self.whisperLocalPreload = whisperLocalPreload
@@ -296,6 +305,9 @@ struct GeneralSettingsTab: View {
             }
             Picker("輸出語系", selection: $language) {
                 ForEach(OutputLanguage.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            }
+            if let audioCatalog {
+                InputDevicePickerRow(catalog: audioCatalog)
             }
             // 兩個 case 直接展開而非 ForEach：ForEach 的內容是惰性 closure，可見性測試的反射看不進去
             escapeRetractionControl(.polishedText)
