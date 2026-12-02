@@ -28,7 +28,9 @@ the signing identity is stable, so the existing Accessibility permission survive
 Packaging also puts the `saymend` CLI into `Saymend.app/Contents/Helpers/` and creates the symlink `~/.local/bin/saymend` (set `SAYMEND_SKIP_CLI_LINK=1` to skip it; see "With Claude Code" below for what it's for).
 
 ## Usage
-- Hold Right Cmd and speak; release to polish and insert the text. A short press toggles locked dictation; another short press ends it.
+- Two hotkeys, configurable in Settings › General and usable at the same time:
+  - **Hold to talk** (default: Right Cmd): press and speak, release to polish and insert the text. Choose "hold" or "tap once, then hold", on Left/Right Command, Option, Control, or Fn. A press shorter than 0.3 s, or another key pressed within the first second (e.g. ⌘C), is discarded.
+  - **Tap to toggle** (off by default): tap once (or twice) to start locked dictation, trigger again to stop. Choose "tap" or "double-tap", on Left/Right Command, Option, or Control. A tap only counts when no other key is pressed with it.
 - Press Esc during dictation to cancel the current segment.
 - Spoken corrections (M2): within 8 seconds after finishing a sentence (the HUD shows "可修正", i.e. correctable), hold the hotkey and say a command such as "hey, change Tuesday to Wednesday earlier" — the text updates in place. Say "undo the last step" or click "復原" (Undo) on the HUD to go back one version.
 - Typing or clicking manually during dictation "freezes" the segment (it is no longer rewritten automatically). Password fields always refuse dictation — if focus moves into a password field mid-dictation, the segment **stops immediately**: that sentence is not inserted, not put on the clipboard, and not sent for cloud polishing.

@@ -42,11 +42,11 @@ import Testing
         let audio = FakeAudio()
         let history = FakeHistory()
         let (c, asr, hud) = makeStatefulController(env: env, history: history, audio: audio)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)                          // 排空
+        c.holdEnded(at: 11.0)                               // 排空
 
-        c.hotkeyPressed(at: 11.5)                           // 排空中按下
+        c.holdBegan(at: 11.5)                               // 排空中按下
 
         #expect(c.phase == .listening(.hold), "對外：正在錄音")
         #expect(hud.states.last == .listening(mode: .hold, volatile: ""))
@@ -82,22 +82,22 @@ import Testing
         let env = fixture()
         let audio = FakeAudio()
         let (c, asr, hud) = makeStatefulController(env: env, audio: audio)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)                          // 排空
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)                               // 排空
 
-        c.hotkeyPressed(at: 11.5)                           // 第一條
+        c.holdBegan(at: 11.5)                               // 第一條
         audio.continuation?.yield(chunk(10))
-        c.hotkeyReleased(at: 12.5)
+        c.holdEnded(at: 12.5)
         #expect(audio.stopCount == 2, "放開即停麥克風")
         #expect(hud.states.last == .transcribing, "說完了，在等辨識")
         #expect(c.phase == .idle && c.isEngaged, "對外不在錄音，但 session 工作仍在進行")
         #expect(asr.startCount == 1, "排空還沒結束")
 
-        c.hotkeyPressed(at: 13.0)                           // 第二條
+        c.holdBegan(at: 13.0)                               // 第二條
         #expect(c.phase == .listening(.hold))
         #expect(audio.startCount == 3)
         audio.continuation?.yield(chunk(20))
-        c.hotkeyReleased(at: 14.0)
+        c.holdEnded(at: 14.0)
         try #require(audio.stopCount == 3, "兩條都已收完（否則下面的讀取永遠等不到結束）")
 
         c.asrStreamEnded(at: 14.5)                          // 舊串流結束 → 接手
@@ -116,10 +116,9 @@ import Testing
         let env = fixture()
         let audio = FakeAudio()
         let (c, asr, hud) = makeStatefulController(env: env, audio: audio)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)                          // 排空
-        c.hotkeyPressed(at: 11.5)
-        c.hotkeyReleased(at: 11.6)                          // tap → 鎖定
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)                               // 排空
+        c.togglePressed(at: 11.6)                           // tap → 鎖定
 
         #expect(c.phase == .listening(.locked))
         #expect(hud.states.last == .listening(mode: .locked, volatile: ""))
@@ -129,8 +128,7 @@ import Testing
         #expect(c.phase == .listening(.locked), "接手後仍是鎖定")
         #expect(asr.startCount == 2)
 
-        c.hotkeyPressed(at: 13.0)
-        c.hotkeyReleased(at: 13.1)                          // 鎖定中 tap → 結束
+        c.togglePressed(at: 13.1)                           // 鎖定中 tap → 結束
         #expect(audio.stopCount == 2)
         #expect(c.phase == .idle && !c.isLingering)
     }
@@ -140,12 +138,10 @@ import Testing
         let env = fixture()
         let audio = FakeAudio()
         let (c, asr, hud) = makeStatefulController(env: env, audio: audio)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)                          // 排空
-        c.hotkeyPressed(at: 11.5)
-        c.hotkeyReleased(at: 11.6)                          // 鎖定
-        c.hotkeyPressed(at: 12.0)
-        c.hotkeyReleased(at: 12.1)                          // 再 tap → 這條錄完
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)                               // 排空
+        c.togglePressed(at: 11.6)                           // 鎖定
+        c.togglePressed(at: 12.1)                           // 再 tap → 這條錄完
 
         #expect(audio.stopCount == 2)
         #expect(c.phase == .idle && c.isEngaged)
@@ -166,14 +162,14 @@ import Testing
         let history = FakeHistory()
         let audio = FakeAudio()
         let (c, asr, _) = makeStatefulController(env: env, polisher: polisher, history: history, audio: audio)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.settings.sessionLanguageOverride = .english        // 舊 session 的臨時語系覆蓋（規格 §4.5）
         c.handleTranscript(.finalized("第一句"), at: 10.5)
         c.tick(at: 12.1)                                    // 第一句閉合 → 潤飾
         await c.lastIntentTask?.value
-        c.hotkeyReleased(at: 13.0)                          // 排空
+        c.holdEnded(at: 13.0)                               // 排空
         c.userActivityDetected(at: 13.2)                    // 凍結
-        c.hotkeyPressed(at: 13.5)                           // 排空中按下 → 排隊
+        c.holdBegan(at: 13.5)                               // 排空中按下 → 排隊
 
         #expect(history.sessions.count == 1, "接手前不封存、不開新的")
         c.asrStreamEnded(at: 14.0)
@@ -197,10 +193,10 @@ import Testing
         let env = fixture()
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)
-        c.hotkeyPressed(at: 11.5)
+        c.holdEnded(at: 11.0)
+        c.holdBegan(at: 11.5)
 
         c.userActivityDetected(at: 12.0)
 
@@ -214,11 +210,11 @@ import Testing
     @Test(arguments: [false, true]) func everyLeaseIsReturnedOnBothHandOverPaths(oldSessionFrozen: Bool) {
         let env = fixture()
         let (c, _, _) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)                          // 排空
+        c.holdEnded(at: 11.0)                               // 排空
         if oldSessionFrozen { c.userActivityDetected(at: 11.2) }
-        c.hotkeyPressed(at: 11.5)
+        c.holdBegan(at: 11.5)
         #expect(env.identityEntryCount == 1, "前提：只有舊 session 持有起始欄位的 lease（排隊不 snapshot）")
         c.asrStreamEnded(at: 12.0)                          // 接手（續聽或新 session）
         c.escapePressed()
@@ -231,14 +227,14 @@ import Testing
         let env = fixture()
         let history = FakeHistory()
         let (c, asr, _) = makeStatefulController(env: env, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)
+        c.holdEnded(at: 11.0)
         c.asrStreamEnded(at: 11.1)                          // 進延續窗
         await c.lastIntentTask?.value
         #expect(c.isLingering, "前提：在延續窗")
 
-        c.hotkeyPressed(at: 12.0)
+        c.holdBegan(at: 12.0)
 
         #expect(asr.startCount == 2, "延續窗沒有在跑的串流，立刻開始辨識")
         #expect(history.sessions.count == 1, "同 session 續聽，不開新的")
@@ -254,10 +250,10 @@ import Testing
         let audio = FakeAudio()
         let history = FakeHistory()
         let (c, asr, hud) = makeStatefulController(env: env, history: history, audio: audio)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         let a = c.sessionID
-        c.hotkeyReleased(at: 11.0)                          // 排空
-        c.hotkeyPressed(at: 11.5)                           // 排隊，仍按著
+        c.holdEnded(at: 11.0)                               // 排空
+        c.holdBegan(at: 11.5)                               // 排隊，仍按著
 
         c.handleTranscript(.failed(reason: "逾時"), at: 20.0)
 
@@ -278,10 +274,10 @@ import Testing
         let env = fixture()
         let audio = FakeAudio()
         let (c, asr, hud) = makeStatefulController(env: env, audio: audio)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
-        c.hotkeyPressed(at: 11.5)
-        c.hotkeyReleased(at: 12.5)                          // 排隊的這條錄完
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
+        c.holdBegan(at: 11.5)
+        c.holdEnded(at: 12.5)                               // 排隊的這條錄完
 
         c.handleTranscript(.failed(reason: "逾時"), at: 20.0)
 
@@ -295,10 +291,10 @@ import Testing
         let env = fixture()
         let history = FakeHistory()
         let (c, asr, hud) = makeStatefulController(env: env, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.noSpeechDetected, at: 13.0)
-        c.hotkeyReleased(at: 14.0)
-        c.hotkeyPressed(at: 14.5)
+        c.holdEnded(at: 14.0)
+        c.holdBegan(at: 14.5)
 
         c.asrStreamEnded(at: 15.0)
 
@@ -312,10 +308,10 @@ import Testing
     @Test func aNormalHandOverShowsNoNoticeAndNoLingering() {
         let env = fixture()
         let (c, _, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)
-        c.hotkeyPressed(at: 11.5)
+        c.holdEnded(at: 11.0)
+        c.holdBegan(at: 11.5)
         let before = hud.states.count
 
         c.asrStreamEnded(at: 12.0)
@@ -331,9 +327,9 @@ import Testing
         let env = fixture()
         let scheduler = FakeHUDScheduler()
         let (c, _, inner) = makeStatefulController(env: env, wrapHUD: { HUDArbiter(inner: $0, scheduler: scheduler) })
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
-        c.hotkeyPressed(at: 11.5)
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
+        c.holdBegan(at: 11.5)
         let before = inner.states.count
 
         c.handleTranscript(.failed(reason: "逾時"), at: 20.0)
@@ -350,9 +346,9 @@ import Testing
     @Test func theOldStreamsStatusDoesNotCoverTheQueuedRecording() {
         let env = fixture()
         let (c, _, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
-        c.hotkeyPressed(at: 11.5)
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
+        c.holdBegan(at: 11.5)
 
         c.handleTranscript(.transcribing, at: 12.0)
         c.handleTranscript(.loadingModel, at: 12.1)
@@ -364,7 +360,7 @@ import Testing
     @Test func theStatusStillShowsWhileListeningNormally() {
         let env = fixture()
         let (c, _, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.loadingModel, at: 10.2)
         #expect(hud.states.last == .loadingModel)
         c.handleTranscript(.transcribing, at: 10.3)
@@ -375,9 +371,9 @@ import Testing
     @Test func undoWhileQueuedActsOnTheOldSession() {
         let env = fixture()
         let (c, _, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
-        c.hotkeyPressed(at: 11.5)
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
+        c.holdBegan(at: 11.5)
 
         c.undoRequested()
 
@@ -392,10 +388,10 @@ import Testing
         let audio = FakeAudio()
         let history = FakeHistory()
         let (c, asr, _) = makeStatefulController(env: env, history: history, audio: audio)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)
-        c.hotkeyPressed(at: 11.5)
+        c.holdEnded(at: 11.0)
+        c.holdBegan(at: 11.5)
 
         c.escapePressed()
 
@@ -415,11 +411,11 @@ import Testing
         let env = fixture()
         let audio = FakeAudio()
         let (c, asr, hud) = makeStatefulController(env: env, audio: audio)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
         audio.failNextStart = true
 
-        c.hotkeyPressed(at: 11.5)
+        c.holdBegan(at: 11.5)
 
         #expect(hud.states.last == .notice("無法啟動麥克風"))
         #expect(c.phase == .idle && c.isEngaged, "仍在排空")
@@ -438,11 +434,11 @@ import Testing
         let audio = FakeAudio()
         let history = FakeHistory()
         let (c, asr, hud) = makeStatefulController(env: env, history: history, audio: audio)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
         env.focus("P")
 
-        c.hotkeyPressed(at: 11.5)
+        c.holdBegan(at: 11.5)
 
         #expect(audio.startCount == 1, "不開麥克風")
         #expect(hud.states.last == .notice("密碼欄位不聽寫"))
@@ -458,11 +454,11 @@ import Testing
         env.addField("U", text: "", subroleUnknown: true, bundleID: "com.foo.app")
         let audio = FakeAudio()
         let (c, _, hud) = makeStatefulController(env: env, audio: audio)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
         env.focus("U")
 
-        c.hotkeyPressed(at: 11.5)
+        c.holdBegan(at: 11.5)
 
         #expect(audio.startCount == 1)
         #expect(hud.states.last == .notice("密碼欄位不聽寫"))
@@ -473,9 +469,9 @@ import Testing
         let env = fixture()
         let audio = FakeAudio()
         let (c, asr, hud) = makeStatefulController(env: env, focusWatcher: env, audio: audio)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
-        c.hotkeyPressed(at: 11.5)
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
+        c.holdBegan(at: 11.5)
         #expect(env.activeWatchCount == 1, "前提：排隊的錄音有監看")
 
         env.focus("P")
@@ -494,11 +490,11 @@ import Testing
         let env = fixture()
         let audio = FakeAudio()
         let (c, asr, hud) = makeStatefulController(env: env, focusWatcher: env, audio: audio)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
         env.beforeStartWatching = { env.focus("P", notifyingWatches: false) }
 
-        c.hotkeyPressed(at: 11.5)
+        c.holdBegan(at: 11.5)
 
         #expect(hud.states.last == .notice("密碼欄位不聽寫"))
         #expect(asr.cancelCount == 1)
@@ -509,9 +505,9 @@ import Testing
     @Test func resyncWhileQueuedCatchesAPasswordFieldInAnotherProcess() {
         let env = fixture()
         let (c, asr, hud) = makeStatefulController(env: env, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
-        c.hotkeyPressed(at: 11.5)
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
+        c.holdBegan(at: 11.5)
         env.resyncReport = .secure
 
         c.tick(at: 12.0)
@@ -526,11 +522,11 @@ import Testing
         let env = fixture()
         let history = FakeHistory()
         let (c, asr, hud) = makeStatefulController(env: env, history: history, focusWatcher: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)
-        c.hotkeyPressed(at: 11.5)
-        c.hotkeyReleased(at: 12.5)                          // 錄完，監看停止
+        c.holdEnded(at: 11.0)
+        c.holdBegan(at: 11.5)
+        c.holdEnded(at: 12.5)                               // 錄完，監看停止
         #expect(env.activeWatchCount == 0, "放開即停監看：只在錄音期間持有（#70）")
         env.focus("P")
 
@@ -549,9 +545,9 @@ import Testing
         let env = fixture()
         let audio = FakeAudio()
         let (c, asr, _) = makeStatefulController(env: env, audio: audio)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
-        c.hotkeyPressed(at: 11.5)                           // 仍按著
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
+        c.holdBegan(at: 11.5)                               // 仍按著
         env.focus("P", notifyingWatches: false)
 
         c.asrStreamEnded(at: 12.0)
@@ -559,7 +555,7 @@ import Testing
         #expect(asr.startCount == 1)
         #expect(audio.stopCount == 2, "麥克風不得漏開")
         #expect(!c.isEngaged)
-        c.hotkeyReleased(at: 13.0)
+        c.holdEnded(at: 13.0)
         #expect(audio.stopCount == 2, "已封存：放開不再有動作")
     }
 }

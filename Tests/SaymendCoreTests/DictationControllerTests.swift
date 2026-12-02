@@ -5,7 +5,7 @@ import Testing
 @MainActor
 @Test func pressStartsHoldListening() {
     let (c, audio, asr, _, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     #expect(c.phase == .listening(.hold))
     #expect(audio.startCount == 1)
     #expect(asr.startCount == 1)
@@ -15,8 +15,7 @@ import Testing
 @MainActor
 @Test func quickTapSwitchesToLockedMode() {
     let (c, audio, _, _, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.2)          // 0.2s < 0.3s → 鎖定
+    c.togglePressed(at: 10.2)           // 0.2s < 0.3s → 鎖定
     #expect(c.phase == .listening(.locked))
     #expect(audio.stopCount == 0)       // 不停止
     #expect(hud.states.last == .listening(mode: .locked, volatile: ""))
@@ -25,8 +24,8 @@ import Testing
 @MainActor
 @Test func longHoldReleaseEndsListening() {
     let (c, audio, _, _, _, _) = makeController()
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 11.0)          // 1.0s ≥ 0.3s → 結束
+    c.holdBegan(at: 10.0)
+    c.holdEnded(at: 11.0)               // 1.0s ≥ 0.3s → 結束
     #expect(c.phase == .idle)
     #expect(audio.stopCount == 1)
 }
@@ -34,10 +33,8 @@ import Testing
 @MainActor
 @Test func secondTapEndsLockedSession() {
     let (c, audio, _, _, _, _) = makeController()
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)          // 進鎖定
-    c.hotkeyPressed(at: 15.0)
-    c.hotkeyReleased(at: 15.1)          // 第二次短按 → 結束
+    c.togglePressed(at: 10.1)           // 進鎖定
+    c.togglePressed(at: 15.1)           // 第二次短按 → 結束
     #expect(c.phase == .idle)
     #expect(audio.stopCount == 1)
 }
@@ -46,7 +43,7 @@ import Testing
 @Test func escapeDiscardsUtteranceAndEndsSession() {
     let ax = FakeRangeReplacer()
     let (c, audio, asr, key, _, hud) = makeController(rangeReplacer: ax)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("要丟掉"), at: 10.5)
     c.escapePressed()
     #expect(c.phase == .idle)
@@ -71,7 +68,7 @@ import Testing
     polisher.gated = true                       // 卡住潤飾：文字已閉合、潤飾在途、currentUtteranceText 為空
     let ax = FakeRangeReplacer()
     let (c, _, _, key, _, _) = makeController(polisher: polisher, rangeReplacer: ax)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("已經落地的字"), at: 10.5)
     #expect(key.ops == [.insert("已經落地的字")])
     c.tick(at: 12.1)                            // 靜音 1.6 秒 > quietGap 1.5 → 話語閉合：currentUtteranceText 已歸零
@@ -90,7 +87,7 @@ import Testing
     let history = FakeHistory()
     let ax = FakeRangeReplacer()
     let (c, audio, asr, key, _, hud) = makeController(rangeReplacer: ax, history: history)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("要丟掉"), at: 10.5)
     c.userActivityDetected(at: 10.8)               // 使用者手動打字 → 凍結
     #expect(c.ledger.frozen)
@@ -115,7 +112,7 @@ import Testing
     let history = FakeHistory()
     let clipboard = ClipboardSpy()
     let (c, _, _, key, _, hud) = makeController(rangeReplacer: nil, clipboard: clipboard, history: history)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("要丟掉"), at: 10.5)
     c.escapePressed()
     #expect(c.phase == .idle)                                   // 仍然結束聽寫
@@ -134,7 +131,7 @@ import Testing
     let history = FakeHistory()
     let ax = FakeRangeReplacer(); ax.verifyResult = .mismatch
     let (c, _, _, key, _, hud) = makeController(rangeReplacer: ax, history: history)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("要丟掉"), at: 10.5)
     c.escapePressed()
     #expect(c.phase == .idle)
@@ -150,7 +147,7 @@ import Testing
 @Test func escapeWhileFrozenWithNothingToRetractStaysQuiet() {
     let history = FakeHistory()
     let (c, _, _, key, _, hud) = makeController(history: history)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.userActivityDetected(at: 10.3)            // 還沒有任何 finalized 就手動打字 → 凍結
     #expect(c.ledger.frozen)
     c.escapePressed()
@@ -168,7 +165,7 @@ import Testing
     polisher.gated = true
     let history = FakeHistory()
     let (c, _, _, _, _, hud) = makeController(polisher: polisher, history: history)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("已經落地的字"), at: 10.5)
     c.tick(at: 12.1)                            // 話語閉合、潤飾在途
     c.userActivityDetected(at: 12.5)            // 凍結
@@ -187,7 +184,7 @@ import Testing
     let ax = FakeRangeReplacer(); ax.verifyResult = .mismatch
     let history = FakeHistory()
     let (c, _, _, key, _, hud) = makeController(polisher: polisher, rangeReplacer: ax, history: history)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("呃你好"), at: 11.0)
     c.tick(at: 12.6); await c.lastIntentTask?.value
     #expect(ax.calls.isEmpty && key.ops == [.insert("呃你好")])
@@ -205,7 +202,7 @@ import Testing
     polisher.outcome = .newContent("哈囉。")
     let history = FakeHistory()
     let (c, _, _, _, _, _) = makeController(polisher: polisher, history: history)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("哈囉"), at: 11.0)
     c.tick(at: 12.6); await c.lastIntentTask?.value
     #expect(c.ledger.sessionText == "哈囉。")
@@ -222,7 +219,7 @@ import Testing
     let ax = FakeRangeReplacer(); ax.verifyResult = .mismatch
     let history = FakeHistory()
     let (c, _, _, _, _, hud) = makeController(polisher: intent, rangeReplacer: ax, history: history)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("復原"), at: 11.0)          // 第一句就是 undo：ledger 沒有版本
     c.tick(at: 12.6); await c.lastIntentTask?.value
     #expect(c.ledger.frozen)
@@ -240,7 +237,7 @@ import Testing
     let intent = GatedIntentService()
     intent.outcome = .undo
     let (c, _, _, key, _, hud) = makeController(polisher: intent, rangeReplacer: nil)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("復原"), at: 11.0)
     c.tick(at: 12.6); await c.lastIntentTask?.value
     #expect(!c.ledger.frozen)
@@ -258,7 +255,7 @@ import Testing
     let reader = FakeFieldReader()
     reader.context = FieldContext(hasFocusedElement: true, caretLocation: 5, fieldIdentity: FieldIdentity(token: 7))
     let (c, _, _, _, _, _) = makeController(fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     #expect(c.ledger.fieldIdentity == FieldIdentity(token: 7))
     #expect(c.ledger.axAnchor == 5)
 }
@@ -271,7 +268,7 @@ import Testing
                                   fieldIdentity: FieldIdentity(token: 9),
                                   selectedRange: .init(location: 3, length: 4), selectedText: "選取文字")
     let (c, _, _, _, _, _) = makeController(fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     #expect(c.ledger.fieldIdentity == FieldIdentity(token: 9))
     #expect(c.ledger.axAnchor == 3)
 }
@@ -282,7 +279,7 @@ import Testing
     let reader = FakeFieldReader()
     reader.context = FieldContext(hasFocusedElement: true, caretLocation: 0, fieldIdentity: FieldIdentity(token: 7))
     let (c, _, _, _, _, _) = makeController(fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)                               // snapshot #1：採用
+    c.holdBegan(at: 10.0)                                   // snapshot #1：採用
     #expect(reader.released.isEmpty)
     // issue #37 起每句 finalized 有**兩道**閘門查詢：controller 的密碼守衛（snapshot #2）、
     // coordinator 寫入前的那道（snapshot #3）。FakeFieldReader 走 protocol 預設實作＝各一次
@@ -303,7 +300,7 @@ import Testing
     let reader = FakeFieldReader()
     reader.context = FieldContext(hasFocusedElement: true, isSecure: true, fieldIdentity: FieldIdentity(token: 7))
     let (c, _, _, _, _, _) = makeController(fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     #expect(!c.ledger.isActive)
     #expect(reader.released == [FieldIdentity(token: 7)])
     #expect(reader.released.count == reader.snapshots)
@@ -315,7 +312,7 @@ import Testing
     let reader = FakeFieldReader()
     reader.context = FieldContext(hasFocusedElement: true, caretLocation: nil)
     let (c, _, _, _, _, _) = makeController(fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("字"), at: 10.5)
     #expect(c.ledger.fieldIdentity == nil)
     c.escapePressed()
@@ -332,16 +329,16 @@ import Testing
     let reader = FakeFieldReader()
     reader.context = FieldContext(hasFocusedElement: true, caretLocation: 0, fieldIdentity: FieldIdentity(token: 7))
     let (c, _, asr, _, _, _) = makeController(polisher: polisher, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("呃你好"), at: 10.5)
-    c.hotkeyReleased(at: 11.0)
+    c.holdEnded(at: 11.0)
     asr.continuation?.finish()
     c.asrStreamEnded(at: 11.2)
     await c.lastIntentTask?.value
     #expect(c.isLingering)
     let releasedBeforeResume = reader.released.count        // 前面每句 finalized 的守衛 snapshot 都已當場歸還
     reader.context = FieldContext(hasFocusedElement: true, caretLocation: 0, fieldIdentity: FieldIdentity(token: 8))
-    c.hotkeyPressed(at: 12.0)                               // 延續窗內再按 → resume：不 begin，新 token 當場歸還
+    c.holdBegan(at: 12.0)                                   // 延續窗內再按 → resume：不 begin，新 token 當場歸還
     #expect(c.ledger.fieldIdentity == FieldIdentity(token: 7))
     #expect(reader.released.suffix(1) == [FieldIdentity(token: 8)])
     #expect(reader.released.count == releasedBeforeResume + 1)
@@ -353,15 +350,15 @@ import Testing
 @MainActor
 @Test func pressWhileHoldIsIgnored() {
     let (c, audio, _, _, _, _) = makeController()
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyPressed(at: 10.05)          // key repeat
+    c.holdBegan(at: 10.0)
+    c.holdBegan(at: 10.05)              // key repeat
     #expect(audio.startCount == 1)
 }
 
 @MainActor
 @Test func finalizedInsertsAndVolatileGoesToHUD() {
     let (c, _, _, key, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.volatile("你"), at: 10.5)
     c.handleTranscript(.finalized("你好"), at: 11.0)
     #expect(hud.states.contains(.listening(mode: .hold, volatile: "你")))
@@ -374,8 +371,7 @@ import Testing
     polisher.outcome = .newContent("你好。")
     let ax = FakeRangeReplacer()
     let (c, _, _, key, _, _) = makeController(polisher: polisher, rangeReplacer: ax)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)                    // 鎖定
+    c.togglePressed(at: 10.1)                     // 鎖定
     c.handleTranscript(.finalized("呃你好"), at: 11.0)
     c.tick(at: 12.6)                              // 1.6s quiet → 潤飾
     await c.lastIntentTask?.value
@@ -391,8 +387,7 @@ import Testing
     polisher.gated = true
     polisher.outcome = .newContent("第一段。")
     let (c, _, _, key, _, hud) = makeController(polisher: polisher, fieldReader: FakeFieldReader())   // 無 anchor → 回收不可用
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("第一段"), at: 11.0)
     c.tick(at: 12.6)                              // 潤飾發出（被 gate 卡住）
     c.handleTranscript(.finalized("第二段"), at: 13.0)  // 尾端前進
@@ -418,8 +413,7 @@ import Testing
     let history = FakeHistory()
     let (c, _, _, key, _, hud) = makeController(polisher: polisher, rangeReplacer: ax,
                                                 fieldReader: field, history: history)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("第一段"), at: 11.0)
     c.tick(at: 12.6)                                    // 第一段的潤飾發出（被 gate 卡住）
     c.handleTranscript(.finalized("第二段"), at: 13.0)    // 尾端前進
@@ -450,8 +444,7 @@ import Testing
     let field = FakeFieldReader()
     field.context = FieldContext(hasFocusedElement: true, caretLocation: 100, fieldIdentity: FieldIdentity(token: 1))
     let (c, _, _, _, _, _) = makeController(polisher: polisher, rangeReplacer: ax, fieldReader: field)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("第一段"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value                        // 第一段正常落地 → 帳本 = "第一段。"（4 個 UTF-16）
@@ -484,8 +477,7 @@ import Testing
     let field = FakeFieldReader()
     field.context = FieldContext(hasFocusedElement: true, caretLocation: 100, fieldIdentity: FieldIdentity(token: 1))
     let (c, _, _, _, _, _) = makeController(polisher: polisher, rangeReplacer: ax, fieldReader: field)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("第一段"), at: 11.0)
     c.tick(at: 12.6)                                     // 第一句派發，卡住
     c.handleTranscript(.finalized("第二段"), at: 13.0)
@@ -515,8 +507,7 @@ import Testing
     let field = FakeFieldReader()
     field.context = FieldContext(hasFocusedElement: true, caretLocation: 100, fieldIdentity: FieldIdentity(token: 1))
     let (c, _, _, _, _, _) = makeController(polisher: polisher, rangeReplacer: ax, fieldReader: field)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("第一段"), at: 11.0)
     c.tick(at: 12.6)
     c.handleTranscript(.finalized("第二段"), at: 13.0)
@@ -542,8 +533,7 @@ import Testing
     let feedback = FakeFeedback()
     let (c, _, _, _, _, _) = makeController(polisher: polisher, rangeReplacer: ax,
                                             fieldReader: field, feedback: feedback)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("第一段"), at: 11.0)
     c.tick(at: 12.6)
     c.handleTranscript(.finalized("第二段"), at: 13.0)
@@ -574,8 +564,7 @@ import Testing
     let history = FakeHistory()
     let (c, _, _, _, _, hud) = makeController(polisher: polisher, rangeReplacer: ax,
                                               fieldReader: field, history: history)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("第一段"), at: 11.0)
     c.tick(at: 12.6)
     c.handleTranscript(.finalized("第二段"), at: 13.0)
@@ -595,8 +584,7 @@ import Testing
     polisher.gated = true
     polisher.outcome = .newContent("第一段。")
     let (c, _, _, key, _, hud) = makeController(polisher: polisher, rangeReplacer: nil)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("第一段"), at: 11.0)
     c.tick(at: 12.6)
     c.handleTranscript(.finalized("第二段"), at: 13.0)
@@ -615,8 +603,7 @@ import Testing
     polisher.gated = true
     polisher.outcome = .newContent("你好。")
     let (c, _, _, key, _, hud) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("呃你好"), at: 11.0)
     c.tick(at: 12.6)                          // 潤飾發出（被 gate 卡住）
     c.userActivityDetected(at: 12.8)          // 在途時使用者手動打字 → 凍結
@@ -633,8 +620,7 @@ import Testing
     let polisher = GatedIntentService()
     polisher.outcome = .degraded(reason: "測試")
     let (c, _, _, key, _, hud) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("原文"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value
@@ -649,8 +635,7 @@ import Testing
     let clip = ClipboardSpy()
     let (c, _, _, key, _, hud) = makeController(polisher: polisher, clipboard: clip)
 
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("原文"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value
@@ -677,8 +662,7 @@ import Testing
     reader.context = selectionField("既有選取", location: 0)
     let (c, _, _, _, _, hud) = makeController(polisher: polisher, clipboard: clip, fieldReader: reader)
 
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改正式一點"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value
@@ -694,9 +678,9 @@ import Testing
     polisher.outcome = .newContent("尾巴。")
     let ax = FakeRangeReplacer()
     let (c, _, asr, key, _, _) = makeController(polisher: polisher, rangeReplacer: ax)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("尾巴"), at: 11.0)
-    c.hotkeyReleased(at: 12.0)                    // 長按結束 → audio.stop
+    c.holdEnded(at: 12.0)                         // 長按結束 → audio.stop
     asr.continuation?.finish()                     // 模擬 ASR 排空後結束
     c.asrStreamEnded(at: 12.1)
     await c.lastIntentTask?.value
@@ -708,8 +692,7 @@ import Testing
 @MainActor
 @Test func lockedSilenceTimeoutEndsSession() {
     let (c, audio, _, _, _, _) = makeController()
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)                    // 鎖定
+    c.togglePressed(at: 10.1)                     // 鎖定
     c.tick(at: 75.0)                              // 60s 無活動
     #expect(c.phase == .idle)
     #expect(audio.stopCount == 1)
@@ -724,9 +707,9 @@ import Testing
     polisher.outcome = .newContent("你好世界。")
     let ax = FakeRangeReplacer()
     let (c, _, _, key, _, _) = makeController(polisher: polisher, rangeReplacer: ax)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("你好"), at: 10.5)
-    c.hotkeyReleased(at: 11.0)                         // 長按放開 → endListening → 進排空窗
+    c.holdEnded(at: 11.0)                              // 長按放開 → endListening → 進排空窗
     c.handleTranscript(.finalized("世界"), at: 11.1)    // drain 尾端 finalized：仍須上屏＋入 buffer
     c.asrStreamEnded(at: 11.2)                         // 排空結束 → flush → 潤飾整句
     await c.lastIntentTask?.value
@@ -739,13 +722,13 @@ import Testing
 @MainActor
 @Test func staleSessionTranscriptIsFiltered() {
     let (c, _, _, key, _, _) = makeController()
-    c.hotkeyPressed(at: 10.0)                                        // session A
+    c.holdBegan(at: 10.0)                                            // session A
     let a = c.sessionID
     c.receiveTranscript(.finalized("甲"), session: a, at: 10.5)      // 當前 session → 上屏
     #expect(key.ops.contains(.insert("甲")))
-    c.hotkeyReleased(at: 11.0)                                       // 進排空窗
+    c.holdEnded(at: 11.0)                                            // 進排空窗
     c.escapePressed()                                                // 中止排空（A 的串流可能還有在途事件）
-    c.hotkeyPressed(at: 12.0)                                        // 開 session B（跳號＋reset）
+    c.holdBegan(at: 12.0)                                            // 開 session B（跳號＋reset）
     let b = c.sessionID
     #expect(b != a)
     c.receiveTranscript(.finalized("污染"), session: a, at: 12.5)     // A 的殘留 → 必須丟棄
@@ -759,11 +742,11 @@ import Testing
 @Test func staleStreamEndDoesNotFlushNewSession() async {
     let polisher = GatedIntentService()
     let (c, _, _, _, _, _) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)                                        // session A
+    c.holdBegan(at: 10.0)                                            // session A
     let a = c.sessionID
-    c.hotkeyReleased(at: 11.0)                                       // 進排空窗
+    c.holdEnded(at: 11.0)                                            // 進排空窗
     c.escapePressed()                                                // 中止排空（A 的 stream-end 仍可能遲到）
-    c.hotkeyPressed(at: 12.0)                                        // 開 session B
+    c.holdBegan(at: 12.0)                                            // 開 session B
     c.receiveTranscript(.finalized("半句"), session: c.sessionID, at: 12.5)  // B 的半句進 buffer
     c.receiveStreamEnd(session: a, at: 12.6)                         // A 的 stale stream-end → 忽略
     await c.lastIntentTask?.value
@@ -774,7 +757,7 @@ import Testing
 @Test func escapeSkipsPendingFlush() async {
     let polisher = GatedIntentService()
     let (c, _, asr, _, _, _) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("別潤飾我"), at: 10.5)
     c.escapePressed()
     asr.continuation?.finish()
@@ -787,8 +770,8 @@ import Testing
 @MainActor
 @Test func normalEndEntersLingeringThenArchivesAt8s() {
     let (c, _, asr, _, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 11.0)            // 長按結束 → finishing
+    c.holdBegan(at: 10.0)
+    c.holdEnded(at: 11.0)                 // 長按結束 → finishing
     asr.continuation?.finish()
     c.asrStreamEnded(at: 11.2)
     #expect(c.phase == .idle)             // 對外形狀不變
@@ -806,15 +789,15 @@ import Testing
     let polisher = GatedIntentService()
     polisher.outcome = .newContent("你好。")
     let (c, _, asr, _, _, _) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("呃你好"), at: 10.5)
-    c.hotkeyReleased(at: 11.0)
+    c.holdEnded(at: 11.0)
     asr.continuation?.finish()
     c.asrStreamEnded(at: 11.2)            // flush → 潤飾
     await c.lastIntentTask?.value
     #expect(c.ledger.sessionText == "你好。")
     #expect(c.isLingering)
-    c.hotkeyPressed(at: 12.0)             // 延續窗內再按 → 同 session（規格 §3.4）
+    c.holdBegan(at: 12.0)                 // 延續窗內再按 → 同 session（規格 §3.4）
     #expect(c.phase == .listening(.hold))
     #expect(c.ledger.sessionText == "你好。")
     #expect(c.ledger.isActive)
@@ -823,7 +806,7 @@ import Testing
 @MainActor
 @Test func escapeArchivesImmediatelyNoLinger() {
     let (c, _, _, _, _, _) = makeController()
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("丟"), at: 10.5)
     c.escapePressed()
     #expect(!c.isLingering)
@@ -833,8 +816,8 @@ import Testing
 @MainActor
 @Test func escapeDuringLingerArchives() {
     let (c, _, asr, _, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 11.0)
+    c.holdBegan(at: 10.0)
+    c.holdEnded(at: 11.0)
     asr.continuation?.finish()
     c.asrStreamEnded(at: 11.2)
     #expect(c.isLingering)
@@ -847,8 +830,7 @@ import Testing
 @MainActor
 @Test func lockedTimeoutArchivesAfterDrain() {
     let (c, audio, asr, _, _, _) = makeController()
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)            // 鎖定
+    c.togglePressed(at: 10.1)             // 鎖定
     c.tick(at: 75.0)                      // 60 秒靜音逾時 → 排空
     #expect(audio.stopCount == 1)
     asr.continuation?.finish()
@@ -863,13 +845,13 @@ import Testing
     polisher.outcome = .newContent("你好。")
     let ax = FakeRangeReplacer()
     let (c, _, asr, key, _, hud) = makeController(polisher: polisher, rangeReplacer: ax)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("呃你好"), at: 10.5)
     c.userActivityDetected(at: 10.8)      // 使用者手動打字（設計裁決 2）
     #expect(c.ledger.frozen)
     #expect(hud.states.contains(.notice("偵測到手動輸入，本段不再修正")))
     #expect(hud.rescueNotices.isEmpty, "#61 反向守衛：凍結通知不是救援提示（內容沒進剪貼簿）")
-    c.hotkeyReleased(at: 11.5)
+    c.holdEnded(at: 11.5)
     asr.continuation?.finish()
     c.asrStreamEnded(at: 11.6)
     await c.lastIntentTask?.value
@@ -881,8 +863,8 @@ import Testing
 @MainActor
 @Test func userActivityDuringLingerArchives() {
     let (c, _, asr, _, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 11.0)
+    c.holdBegan(at: 10.0)
+    c.holdEnded(at: 11.0)
     asr.continuation?.finish()
     c.asrStreamEnded(at: 11.2)
     #expect(c.isLingering)
@@ -896,8 +878,7 @@ import Testing
 @Test func commitsAccumulateInLedger() async {
     let polisher = GatedIntentService()
     let (c, _, _, _, _, _) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)             // 鎖定
+    c.togglePressed(at: 10.1)              // 鎖定
     polisher.outcome = .newContent("第一句。")
     c.handleTranscript(.finalized("呃第一句"), at: 11.0)
     c.tick(at: 12.6)
@@ -918,8 +899,7 @@ import Testing
     let intent = GatedIntentService()
     let ax = FakeRangeReplacer()
     let (c, _, _, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)                      // 鎖定
+    c.togglePressed(at: 10.1)                       // 鎖定
     intent.outcome = .newContent("星期二開會。")
     c.handleTranscript(.finalized("星期二開會"), at: 11.0)
     c.tick(at: 12.6)
@@ -943,8 +923,7 @@ import Testing
     let intent = GatedIntentService()
     let ax = FakeRangeReplacer()
     let (c, _, _, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     intent.outcome = .newContent("星期二開會。")
     c.handleTranscript(.finalized("星期二開會"), at: 11.0)
     c.tick(at: 12.6)
@@ -968,8 +947,7 @@ import Testing
 @Test func frozenSessionRefusesCorrection() async {
     let intent = GatedIntentService()
     let (c, _, _, key, _, hud) = makeController(polisher: intent)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     intent.outcome = .newContent("內容。")
     c.handleTranscript(.finalized("內容"), at: 11.0)
     c.tick(at: 12.6)
@@ -990,8 +968,7 @@ import Testing
     let intent = GatedIntentService()
     let ax = FakeRangeReplacer()
     let (c, _, asr, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     intent.outcome = .newContent("星期二開會。")
     c.handleTranscript(.finalized("星期二開會"), at: 11.0)
     c.tick(at: 12.6)
@@ -1000,8 +977,7 @@ import Testing
     c.handleTranscript(.finalized("改成星期三"), at: 13.0)
     c.tick(at: 14.6)
     await c.lastIntentTask?.value
-    c.hotkeyPressed(at: 15.0)
-    c.hotkeyReleased(at: 15.05)               // 鎖定中短按 → 結束
+    c.togglePressed(at: 15.05)                // 鎖定中短按 → 結束
     asr.continuation?.finish()
     c.asrStreamEnded(at: 15.2)
     #expect(c.isLingering)
@@ -1016,7 +992,7 @@ import Testing
 @MainActor
 @Test func undoRequestedWithNothingToUndoNotices() {
     let (c, _, _, key, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)                  // session 開了但沒有任何 commit
+    c.holdBegan(at: 10.0)                      // session 開了但沒有任何 commit
     c.undoRequested()
     #expect(hud.states.contains(.notice("沒有可復原的步驟")))
     #expect(key.ops.isEmpty)
@@ -1025,7 +1001,7 @@ import Testing
 @MainActor
 @Test func undoRequestedMidUtteranceRefuses() {
     let (c, _, _, key, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("半句"), at: 10.5)   // 目前 utterance 尚未收尾
     c.undoRequested()
     #expect(hud.states.contains(.notice("說完這句再復原")))
@@ -1045,7 +1021,7 @@ import Testing
     let reader = FakeFieldReader()
     reader.context = FieldContext(hasFocusedElement: true, isSecure: true, caretLocation: nil)
     let (c, audio, _, _, _, hud) = makeController(fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     #expect(c.phase == .idle)
     #expect(audio.startCount == 0)                    // 不錄音（規格 §5.3）
     #expect(hud.states.contains(.notice("密碼欄位不聽寫")))
@@ -1059,8 +1035,7 @@ import Testing
     let ax = FakeRangeReplacer()                      // verify／replace 預設 .replaced
     let intent = GatedIntentService()
     let (c, _, _, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     intent.outcome = .newContent("星期二開會。")
     c.handleTranscript(.finalized("星期二開會"), at: 11.0)
     c.tick(at: 12.6)
@@ -1084,8 +1059,7 @@ import Testing
     let ax = FakeRangeReplacer()
     let intent = GatedIntentService()
     let (c, _, _, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     intent.outcome = .newContent("內容。")
     c.handleTranscript(.finalized("內容"), at: 11.0)
     c.tick(at: 12.6)
@@ -1115,14 +1089,14 @@ import Testing
         let intent = GatedIntentService()
         let ax = FakeRangeReplacer()
         let (c, _, asr, key, _, _) = makeController(polisher: intent, rangeReplacer: ax)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         intent.outcome = .newContent("星期二開會。")
         c.handleTranscript(.finalized("星期二開會"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         intent.outcome = .editedSession("星期三開會。")
         c.handleTranscript(.finalized("改成星期三"), at: 13.0)
         c.tick(at: 14.6); await c.lastIntentTask?.value
-        c.hotkeyPressed(at: 15.0); c.hotkeyReleased(at: 15.05)
+        c.togglePressed(at: 15.05)
         asr.continuation?.finish(); c.asrStreamEnded(at: 15.2)
         #expect(c.isLingering)
         let opsBefore = key.ops.count, axBefore = ax.calls.count
@@ -1136,14 +1110,14 @@ import Testing
         let intent = GatedIntentService()
         let ax = FakeRangeReplacer()
         let (c, _, asr, _, _, hud) = makeController(polisher: intent, rangeReplacer: ax)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         intent.outcome = .newContent("星期二開會。")
         c.handleTranscript(.finalized("星期二開會"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         intent.outcome = .editedSession("星期三開會。")
         c.handleTranscript(.finalized("改成星期三"), at: 13.0)
         c.tick(at: 14.6); await c.lastIntentTask?.value
-        c.hotkeyPressed(at: 15.0); c.hotkeyReleased(at: 15.05)
+        c.togglePressed(at: 15.05)
         asr.continuation?.finish(); c.asrStreamEnded(at: 15.2)
         #expect(c.isLingering)
         c.undoRequested()                          // 過濾後只剩這一路
@@ -1158,9 +1132,9 @@ import Testing
 @Test func isEngagedCoversFinishingAndLingeringWindows() {
     let (c, _, asr, _, _, _) = makeController()
     #expect(!c.isEngaged)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     #expect(c.isEngaged)                 // listening
-    c.hotkeyReleased(at: 11.0)           // 長按結束 → finishing（排空窗）
+    c.holdEnded(at: 11.0)                // 長按結束 → finishing（排空窗）
     #expect(c.phase == .idle)            // 對外 phase 看不出 finishing——
     #expect(c.isEngaged)                 // ——但 app 層必須繼續吞 Esc、偵測使用者活動
     asr.continuation?.finish()
@@ -1177,8 +1151,7 @@ import Testing
     let intent = GatedIntentService()
     let ax = FakeRangeReplacer()                // 預設翻轉後 undo 走 AX；拿住它才能驗最後那次替換真的發生
     let (c, _, asr, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)                 // 鎖定
+    c.togglePressed(at: 10.1)                  // 鎖定
     intent.outcome = .newContent("第一句。")
     c.handleTranscript(.finalized("第一句"), at: 11.0)
     c.tick(at: 12.6)
@@ -1186,8 +1159,7 @@ import Testing
     intent.gated = true                        // 下一句 LLM 卡住（在途）
     intent.outcome = .newContent("第二句。")
     c.handleTranscript(.finalized("第二句"), at: 13.0)
-    c.hotkeyPressed(at: 14.0)
-    c.hotkeyReleased(at: 14.05)                // 結束 → 排空
+    c.togglePressed(at: 14.05)                 // 結束 → 排空
     asr.continuation?.finish()
     c.asrStreamEnded(at: 14.2)                 // flush → 第二句 intent 在途 → lingering
     #expect(c.isLingering)
@@ -1209,16 +1181,16 @@ import Testing
 @Test func staleGenerationOutcomeIsDropped() async {
     let intent = GatedIntentService()
     let (c, _, asr, key, _, _) = makeController(polisher: intent)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     intent.gated = true
     intent.outcome = .newContent("舊世代。")
     c.handleTranscript(.finalized("舊句"), at: 10.5)
-    c.hotkeyReleased(at: 11.0)                 // 排空
+    c.holdEnded(at: 11.0)                      // 排空
     asr.continuation?.finish()
     c.asrStreamEnded(at: 11.1)                 // 舊句 intent 在途 → lingering
     c.userActivityDetected(at: 11.5)           // 點擊他處 → 封存
     #expect(!c.ledger.isActive)
-    c.hotkeyPressed(at: 12.0)                  // 立刻開新 session（begin → 世代 +1）
+    c.holdBegan(at: 12.0)                      // 立刻開新 session（begin → 世代 +1）
     let opsBefore = key.ops
     intent.release()                            // 舊世代 outcome 這才回來
     await c.lastIntentTask?.value
@@ -1231,8 +1203,7 @@ import Testing
     let intent = GatedIntentService()
     let ax = FakeRangeReplacer()
     let (c, _, _, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)                 // 鎖定
+    c.togglePressed(at: 10.1)                  // 鎖定
     intent.gatedRaws = ["第一句"]              // 第一句卡住、第二句直通
     intent.outcomeByRaw = ["第一句": .newContent("第一句。"),
                            "欸改一下": .editedSession("被竄改的全文。")]
@@ -1256,8 +1227,7 @@ import Testing
     let intent = GatedIntentService()
     let ax = FakeRangeReplacer()
     let (c, _, _, _, _, _) = makeController(polisher: intent, rangeReplacer: ax)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     intent.gatedRaws = ["第一句"]              // 模擬第 N 句慢、第 N+1 句先返回
     intent.outcomeByRaw = ["第一句": .newContent("第一句。"),
                            "第二句": .newContent("第二句。")]
@@ -1279,8 +1249,8 @@ import Testing
 @MainActor
 @Test func escapeDuringFinishingCancelsAndArchives() {
     let (c, _, asr, _, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 11.0)                 // finishing（排空窗）
+    c.holdBegan(at: 10.0)
+    c.holdEnded(at: 11.0)                      // finishing（排空窗）
     #expect(c.isEngaged)
     c.escapePressed()                          // 排空窗按 Esc：中止排空、提前定稿
     #expect(asr.cancelCount == 1)
@@ -1293,7 +1263,7 @@ import Testing
 @Test func audioStartFailureLeavesNoOrphanLedger() {
     let (c, audio, _, _, _, hud) = makeController()
     audio.failNextStart = true
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     #expect(c.phase == .idle)
     #expect(!c.ledger.isActive)                // 不留 idle＋isActive 孤兒（活動偵測在 idle 不設防）
     #expect(hud.states.contains(.notice("無法啟動麥克風")))
@@ -1318,8 +1288,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let reader = FakeFieldReader()
     reader.context = selectionField("嗨大家好喔", location: 3)
     let (c, _, _, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)                     // 鎖定
+    c.togglePressed(at: 10.1)                      // 鎖定
     c.handleTranscript(.finalized("改正式一點"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value
@@ -1345,7 +1314,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let reader = FakeFieldReader()
     reader.context = selectionField("嗨嗨", location: 0)
     let (c, _, _, key, _, _) = makeController(polisher: intent, rangeReplacer: ax, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("大家好"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value
@@ -1362,7 +1331,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     field.contextAfter = "後文"
     reader.context = field
     let (c, _, _, _, _, _) = makeController(polisher: intent, rangeReplacer: FakeRangeReplacer(), fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改一下"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value
@@ -1382,7 +1351,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     reader.context = selectionField("原選取", location: 2)
     let spy = ClipboardSpy(earlierRescueInClipboard: earlierRescueInClipboard)
     let (c, _, _, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax, clipboard: spy, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改一下"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value
@@ -1407,7 +1376,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let history = FakeHistory()
     let (c, _, _, key, _, hud) = makeController(polisher: intent, pasteInserter: paste, rangeReplacer: nil,
                                                clipboard: clip, fieldReader: reader, history: history)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("替換文"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value
@@ -1431,7 +1400,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     intent.outcome = .newContent("新字")
     let clip = ClipboardSpy(earlierRescueInClipboard: earlierRescueInClipboard)
     let (c, _, hud) = makeStatefulController(env: env, polisher: intent, clipboard: clip)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改成新字"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value
@@ -1453,7 +1422,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     reader.context = selectionField("舊字", location: 0)
     let spy = ClipboardSpy()
     let (c, _, _, key, _, _) = makeController(polisher: intent, rangeReplacer: nil, clipboard: spy, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改成新字"), at: 11.0)
     c.tick(at: 12.6)                                // 首句：緩衝＋建 task
     let first = c.lastIntentTask
@@ -1473,7 +1442,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let reader = FakeFieldReader()
     reader.context = selectionField("選取", location: 0)
     let (c, _, _, key, _, _) = makeController(polisher: intent, rangeReplacer: FakeRangeReplacer(), fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("講到一半"), at: 11.0)
     c.escapePressed()
     #expect(key.ops.isEmpty)                       // 螢幕上本來就沒字，不得退格
@@ -1485,7 +1454,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let reader = FakeFieldReader()
     reader.context = selectionField("選取", location: 0)
     let (c, _, _, _, _, hud) = makeController(polisher: intent, rangeReplacer: FakeRangeReplacer(), fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.volatile("欸"), at: 11.0)
     #expect(hud.states.contains(.selectionListening(mode: .locked, volatile: "欸")))
 }
@@ -1498,7 +1467,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let reader = FakeFieldReader()
     reader.context = selectionField("原文字", location: 4)
     let (c, _, _, _, _, _) = makeController(polisher: intent, rangeReplacer: ax, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改正式一點"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value                   // 首句落地，session 轉常規
@@ -1517,7 +1486,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     field.isSecure = true
     reader.context = field
     let (c, audio, _, _, _, _) = makeController(polisher: intent, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     #expect(audio.startCount == 0)                  // 不錄音（M2 既有行為，選取不得繞過）
     #expect(!c.ledger.isActive)
 }
@@ -1534,7 +1503,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let reader = FakeFieldReader()
     reader.context = selectionField("原文字", location: 4)
     let (c, _, _, key, _, _) = makeController(polisher: intent, rangeReplacer: ax, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改正式一點"), at: 11.0)
     c.tick(at: 12.6)                                // 首句在途（gated）
     c.handleTranscript(.finalized("然後補一句"), at: 13.0)
@@ -1559,7 +1528,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let reader = FakeFieldReader()
     reader.context = selectionField("原文字", location: 4)
     let (c, _, _, key, _, _) = makeController(polisher: intent, rangeReplacer: ax, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改正式一點"), at: 11.0)
     c.tick(at: 12.6)                                // 首句在途（gated）
     c.handleTranscript(.finalized("復原上一步"), at: 13.0)
@@ -1586,7 +1555,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     reader.context = selectionField("原文字", location: 0)
     let spy = ClipboardSpy()
     let (c, _, _, key, _, _) = makeController(polisher: intent, rangeReplacer: ax, clipboard: spy, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改正式一點"), at: 11.0)
     c.tick(at: 12.6)
     c.handleTranscript(.finalized("第二句"), at: 13.0)
@@ -1607,7 +1576,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     reader.context = selectionField("原文字", location: 0)
     let spy = ClipboardSpy(earlierRescueInClipboard: earlierRescueInClipboard)
     let (c, _, _, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax, clipboard: spy, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改正式一點"), at: 11.0)
     c.tick(at: 12.6)                                // 在途
     c.userActivityDetected(at: 13.0)                // 使用者動了鍵盤／滑鼠：聽寫中＝凍結
@@ -1633,7 +1602,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     reader.context = selectionField("原文字", location: 4)
     let spy = ClipboardSpy(earlierRescueInClipboard: earlierRescueInClipboard)
     let (c, _, _, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax, clipboard: spy, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改正式一點"), at: 11.0)
     c.tick(at: 12.6)                                // 首句：緩衝＋建 task（body 尚未跑）
     let first = c.lastIntentTask
@@ -1667,7 +1636,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let spy = ClipboardSpy(earlierRescueInClipboard: earlierRescueInClipboard)
     let (c, _, _, key, _, hud) = makeController(polisher: intent, pasteInserter: paste, rangeReplacer: ax,
                                                 clipboard: spy, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改正式一點"), at: 11.0)
     c.tick(at: 12.6)                                // 首句：緩衝＋建 task
     let first = c.lastIntentTask
@@ -1697,7 +1666,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     reader.context = selectionField("原文字", location: 4)
     let spy = ClipboardSpy(earlierRescueInClipboard: earlierRescueInClipboard)
     let (c, _, _, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax, clipboard: spy, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改正式一點"), at: 11.0)
     c.tick(at: 12.6)
     let first = c.lastIntentTask
@@ -1720,11 +1689,11 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let reader = FakeFieldReader()
     reader.context = selectionField("原文字", location: 4)
     let (c, _, asr, key, _, _) = makeController(polisher: intent, rangeReplacer: ax, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.5)   // 按住模式，沒說話就放開
+    c.holdBegan(at: 10.0); c.holdEnded(at: 10.5)            // 按住模式，沒說話就放開
     asr.continuation?.finish()
     c.asrStreamEnded(at: 10.6)                      // 進延續窗（ledger 帶著選取種子活著）
     #expect(c.isLingering)
-    c.hotkeyPressed(at: 12.0); c.hotkeyReleased(at: 12.1)   // 延續窗內再按＝resume
+    c.togglePressed(at: 12.1)            // 延續窗內再按＝resume
     c.handleTranscript(.finalized("改正式一點"), at: 13.0)
     c.tick(at: 14.6)
     await c.lastIntentTask?.value
@@ -1745,9 +1714,9 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let spy = ClipboardSpy(earlierRescueInClipboard: earlierRescueInClipboard)
     let (c, _, asr, key, _, hud) = makeController(polisher: intent, rangeReplacer: ax,
                                                   clipboard: spy, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("改正式一點"), at: 10.5)
-    c.hotkeyReleased(at: 11.0)                      // 長按放開 → 排空
+    c.holdEnded(at: 11.0)                           // 長按放開 → 排空
     asr.continuation?.finish()
     c.asrStreamEnded(at: 11.1)                      // 排空結束 → 延續窗（LLM 在途）
     #expect(c.isLingering)
@@ -1769,7 +1738,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let intent = GatedIntentService()
     let reader = FakeFieldReader()
     let (c, audio, asr, key, _, hud) = makeController(polisher: intent, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)      // 鎖定
+    c.togglePressed(at: 10.1)               // 鎖定
     c.handleTranscript(.finalized("正常內容"), at: 11.0)
     #expect(key.ops == [.insert("正常內容")])
     reader.context = FieldContext(hasFocusedElement: true, isSecure: true)   // 焦點移進密碼欄
@@ -1787,8 +1756,8 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @Test func sessionLanguageOverrideClearsOnArchive() {
     let (c, _, asr, _, _, _) = makeController()
     c.settings.sessionLanguageOverride = .english
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 11.0)                      // 長按結束 → 排空
+    c.holdBegan(at: 10.0)
+    c.holdEnded(at: 11.0)                           // 長按結束 → 排空
     asr.continuation?.finish()
     c.asrStreamEnded(at: 11.1)                      // 延續窗（session 未結束，覆蓋仍在）
     #expect(c.settings.sessionLanguageOverride == .english)
@@ -1801,7 +1770,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @Test func sessionLanguageOverrideClearsOnEscapeAbortDuringListening() {
     let (c, _, _, _, _, _) = makeController()
     c.settings.sessionLanguageOverride = .english
-    c.hotkeyPressed(at: 10.0)                        // 聽寫中（hold）
+    c.holdBegan(at: 10.0)                            // 聽寫中（hold）
     c.handleTranscript(.finalized("測試"), at: 10.5)
     c.escapePressed()                               // 聽寫中 Esc ＝ 中止並封存
     #expect(c.settings.sessionLanguageOverride == nil)
@@ -1814,12 +1783,12 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     reader.context = FieldContext(hasFocusedElement: true, isSecure: false, caretLocation: 0, fieldIdentity: FieldIdentity(token: 1))
     let (c, _, asr, _, _, _) = makeController(fieldReader: reader)
     c.settings.sessionLanguageOverride = .english
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 11.0)
+    c.holdBegan(at: 10.0)
+    c.holdEnded(at: 11.0)
     asr.continuation?.finish()
     c.asrStreamEnded(at: 11.2)                      // 延續窗（覆蓋仍在）
     reader.context = FieldContext(hasFocusedElement: true, isSecure: true)
-    c.hotkeyPressed(at: 12.0)                       // 密碼欄按下＝封存前一 session
+    c.holdBegan(at: 12.0)                           // 密碼欄按下＝封存前一 session
     #expect(c.settings.sessionLanguageOverride == nil)
 }
 
@@ -1829,7 +1798,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let (c, audio, _, _, _, _) = makeController()
     c.settings.sessionLanguageOverride = .english
     audio.failNextStart = true
-    c.hotkeyPressed(at: 10.0)                        // 麥克風啟動失敗
+    c.holdBegan(at: 10.0)                            // 麥克風啟動失敗
     #expect(c.settings.sessionLanguageOverride == nil)
 }
 
@@ -1838,7 +1807,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @Test func archiveSessionClearsSessionCoreModeID() {
     let (c, _, _, _, _, _) = makeController()
     c.settings.sessionCoreModeID = PromptAssembler.assistantMode.id
-    c.hotkeyPressed(at: 10.0)                        // 聽寫中（hold）
+    c.holdBegan(at: 10.0)                            // 聽寫中（hold）
     c.handleTranscript(.finalized("測試"), at: 10.5)
     c.escapePressed()                               // 聽寫中 Esc ＝ 中止並封存
     #expect(c.settings.sessionCoreModeID == nil)
@@ -1855,9 +1824,9 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     reader.context = FieldContext(hasFocusedElement: true, caretLocation: 0, fieldIdentity: FieldIdentity(token: 1),
                                   frontAppBundleID: "com.apple.TextEdit", frontAppName: "TextEdit")
     let (c, _, asr, _, _, _) = makeController(polisher: intent, fieldReader: reader, history: history)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("呃你好"), at: 10.5)
-    c.hotkeyReleased(at: 11.0)
+    c.holdEnded(at: 11.0)
     asr.continuation?.finish()
     c.asrStreamEnded(at: 11.1)
     await c.lastIntentTask?.value
@@ -1889,7 +1858,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let history = FakeHistory()
     let (c, _, _, _, _, _) = makeController(polisher: intent, history: history)
     c.settings.historyEnabled = false
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("字"), at: 10.5)
     c.tick(at: 12.1)
     await c.lastIntentTask?.value
@@ -1903,7 +1872,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let reader = FakeFieldReader()
     reader.context = FieldContext(hasFocusedElement: true, isSecure: true)
     let (c, _, _, _, _, _) = makeController(fieldReader: reader, history: history)
-    c.hotkeyPressed(at: 10.0)                        // 密碼欄位：不開 session
+    c.holdBegan(at: 10.0)                            // 密碼欄位：不開 session
     #expect(history.sessions.isEmpty)                // 規格 §5.3 不留歷史
 }
 
@@ -1916,7 +1885,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let (c, _, _, _, _, _) = makeController(polisher: intent, fieldReader: reader,
                                             contextOCR: { ocrCalls += 1; return "螢幕參考" })
     c.settings.ocrContextMode = .fallback
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     await c.ocrTask?.value                           // 等非同步 OCR 落地
     c.handleTranscript(.finalized("你好"), at: 10.5)
     c.tick(at: 12.1)
@@ -1934,7 +1903,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let (c, _, _, _, _, _) = makeController(polisher: intent, fieldReader: reader,
                                             contextOCR: { ocrCalls += 1; return "不該用到" })
     c.settings.ocrContextMode = .fallback
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     #expect(c.ocrTask == nil)
     #expect(ocrCalls == 0)                           // 僅備援：AX 讀得到＝不動用 OCR（規格 §4.7 降級序）
 }
@@ -1949,7 +1918,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let (c, _, _, _, _, _) = makeController(polisher: intent, fieldReader: reader,
                                             contextOCR: { ocrCalls += 1; return "聊天上方訊息" })
     c.settings.ocrContextMode = .always
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     await c.ocrTask?.value
     c.handleTranscript(.finalized("你好"), at: 10.5)
     c.tick(at: 12.1)
@@ -1970,7 +1939,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let (c, _, _, _, _, _) = makeController(polisher: intent, fieldReader: reader,
                                             contextOCR: { ocrCalls += 1; return "不該用到" })
     #expect(c.settings.ocrContextMode == .off)       // 預設即關閉
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     #expect(c.ocrTask == nil)
     #expect(ocrCalls == 0)
 }
@@ -1981,7 +1950,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let reader = FakeFieldReader()
     reader.context = FieldContext(hasFocusedElement: true, frontAppName: "Slack")
     let (c, _, _, _, _, _) = makeController(polisher: intent, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("哈囉"), at: 10.5)
     c.tick(at: 12.1)
     await c.lastIntentTask?.value
@@ -1993,8 +1962,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let polisher = GatedIntentService()
     polisher.outcome = .degraded(reason: "逾時 3 秒")
     let (c, _, _, _, _, hud) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("原文"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value
@@ -2011,8 +1979,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let history = FakeHistory()
     // 無 anchor → 過期尾端回收不可用，才會走到 counterMismatch 的 keepRaw（有 anchor 時會就地回收，見 lateArrivingPolishIsRecoveredInPlace）
     let (c, _, _, _, _, _) = makeController(polisher: polisher, fieldReader: FakeFieldReader(), history: history)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("第一段"), at: 11.0)
     c.tick(at: 12.6)                                   // 潤飾發出（被 gate 卡住）
     c.handleTranscript(.finalized("第二段"), at: 13.0)  // 尾端前進 → counter mismatch
@@ -2042,8 +2009,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     polisher.gatedRaws = ["首句"]
     let history = FakeHistory()
     let (c, _, _, _, _, _) = makeController(polisher: polisher, history: history)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("首句"), at: 11.0)
     c.tick(at: 12.6)                                    // 首句 newContent 發出、卡 gate
     c.handleTranscript(.finalized("改一下"), at: 13.0)
@@ -2062,8 +2028,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let history = FakeHistory()
     let (c, _, _, _, _, _) = makeController(polisher: polisher, history: history)
     c.settings.historyEnabled = false
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("第一段"), at: 11.0)
     c.tick(at: 12.6)
     c.handleTranscript(.finalized("第二段"), at: 13.0)
@@ -2083,8 +2048,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     polisher.outcome = .newContent("第一段。")
     let history = FakeHistory()
     let (c, _, _, _, _, _) = makeController(polisher: polisher, history: history)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)                           // historyEnabled 預設 true → session ID 建立
+    c.togglePressed(at: 10.1)                            // historyEnabled 預設 true → session ID 建立
     #expect(c.settings.historyEnabled)
     #expect(history.sessions.count == 1)                 // 前提：session 列已寫（ID 存在）
     c.handleTranscript(.finalized("第一段"), at: 11.0)
@@ -2107,8 +2071,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     polisher.gatedRaws = ["改一下"]
     let history = FakeHistory()
     let (c, _, _, _, _, _) = makeController(polisher: polisher, history: history)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("首句"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value                       // 首句落定
@@ -2133,8 +2096,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     reader.context = selectionField("既有選取", location: 0)
     let (c, _, _, _, _, _) = makeController(polisher: intent, rangeReplacer: ax,
                                             fieldReader: reader, history: history)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("改正式一點"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value
@@ -2155,8 +2117,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     reader.context = FieldContext(hasFocusedElement: true, isSecure: false, caretLocation: 0, fieldIdentity: FieldIdentity(token: 1))
     let (c, _, _, _, _, _) = makeController(polisher: polisher, rangeReplacer: ax,
                                             fieldReader: reader, history: history)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.finalized("首句"), at: 11.0)
     c.tick(at: 12.6)
     await c.lastIntentTask?.value                       // 首句落定
@@ -2178,8 +2139,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let polisher = GatedIntentService()
     polisher.gated = true
     let (c, _, _, key, _, _) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.transcribing, at: 10.5)
     c.handleTranscript(.finalized("原文"), at: 11.0)
     #expect(key.ops == [.insert("原文")])
@@ -2189,7 +2149,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @Test func failedEventStopsAudioArchivesAndNotifiesInOrder() async {
     let polisher = GatedIntentService()
     let (c, audio, _, key, _, hud) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)                        // 仍按著熱鍵（mid-press）
+    c.holdBegan(at: 10.0)                            // 仍按著熱鍵（mid-press）
     c.handleTranscript(.transcribing, at: 11.0)
     c.handleTranscript(.failed(reason: "無法連線"), at: 11.5)
 
@@ -2211,8 +2171,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @Test func failedEventLeavesNoLedgerVersion() async {
     let polisher = GatedIntentService()
     let (c, _, _, _, _, _) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.failed(reason: "HTTP 500"), at: 11.0)
     #expect(c.ledger.sessionText == "")
     #expect(c.ledger.canUndo == false)
@@ -2223,19 +2182,18 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     // 坑 2 的延伸：failed 已封存並 stop，之後放開熱鍵不得重複 stop
     let polisher = GatedIntentService()
     let (c, audio, _, _, _, _) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.failed(reason: "無法連線"), at: 11.0)
     #expect(audio.stopCount == 1)
-    c.hotkeyReleased(at: 12.0)
-    #expect(audio.stopCount == 1)                    // phase 已 idle → hotkeyReleased 不再 endListening
+    c.holdEnded(at: 12.0)
+    #expect(audio.stopCount == 1)                    // phase 已 idle → holdEnded 不再 endListening
 }
 
 @MainActor
 @Test func transcribingEventPresentsTranscribingHUD() async {
     let polisher = GatedIntentService()
     let (c, _, _, _, _, hud) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.transcribing, at: 11.0)
     #expect(hud.states.last == .transcribing)
     #expect(c.phase != .idle)                        // 只是顯示狀態，不動 session
@@ -2245,8 +2203,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @Test func loadingModelEventPresentsLoadingModelHUD() async {
     let polisher = GatedIntentService()
     let (c, _, _, _, _, hud) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.loadingModel, at: 11.0)
     #expect(hud.states.last == .loadingModel)        // 首次載入很久，要與「辨識中…」分得開
     #expect(c.phase != .idle)                        // 同樣只是顯示狀態，不動 session
@@ -2262,7 +2219,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @Test func loadTimeoutReplacesTheLoadingModelHUD() async {
     let polisher = GatedIntentService()
     let (c, _, _, _, _, hud) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.loadingModel, at: 10.5)
     #expect(hud.states.last == .loadingModel)
 
@@ -2280,8 +2237,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     // failed 已封存 → phase idle → 隨後的 asrStreamEnded 被相位守衛冪等忽略、不進 lingering
     let polisher = GatedIntentService()
     let (c, _, _, _, _, hud) = makeController(polisher: polisher)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.1)
+    c.togglePressed(at: 10.1)
     c.handleTranscript(.failed(reason: "逾時 120 秒"), at: 11.0)
     c.asrStreamEnded(at: 11.1)
     #expect(!hud.states.contains(.lingering))
@@ -2296,8 +2252,8 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let polisher = GatedIntentService()
     let spy = ClipboardSpy(earlierRescueInClipboard: earlierRescueInClipboard)
     let (c, audio, _, key, _, hud) = makeController(polisher: polisher, clipboard: spy)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.5)                          // 非 tap（>0.3s）→ endListening → phase .finishing
+    c.holdBegan(at: 10.0)
+    c.holdEnded(at: 10.5)                               // 非 tap（>0.3s）→ endListening → phase .finishing
     #expect(c.phase == .idle)                           // .finishing 對外等同 idle
     #expect(audio.stopCount == 1)
     c.userActivityDetected(at: 11.0)                    // 上傳中切 App／點別欄位 → freeze()
@@ -2326,7 +2282,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @MainActor
 @Test func noSpeechWarningSwitchesHUDWhileListening() {
     let (c, _, _, _, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.noSpeechDetected, at: 13.0)
     #expect(hud.states.last == .noSpeechDetected(mode: .hold))
 }
@@ -2337,7 +2293,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @MainActor
 @Test func noSpeechWarningDoesNotResetTheSegmenter() {
     let (c, _, _, _, _, _) = makeController()
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("今天天氣不錯"), at: 10.5)
     // 時間刻意挑在判別窗上：quietGap 是 1.5 秒。
     // 沒重置 → 12.0 距 10.5 剛好 1.5 秒，話語閉合；
@@ -2353,9 +2309,9 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @MainActor
 @Test func silentSessionEndsWithNoticeInsteadOfLingering() {
     let (c, _, _, _, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.noSpeechDetected, at: 13.0)
-    c.hotkeyReleased(at: 14.0)
+    c.holdEnded(at: 14.0)
     c.asrStreamEnded(at: 14.1)
     #expect(hud.states.last == .notice(DictationController.noSpeechNotice))
     #expect(!hud.states.contains(.lingering), "延續窗不該出現——沒有東西可修正")
@@ -2365,10 +2321,10 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @MainActor
 @Test func warningIsReleasedOnceTextIsProduced() {
     let (c, _, _, _, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.noSpeechDetected, at: 13.0)
     c.handleTranscript(.finalized("後來我開口了"), at: 14.0)
-    c.hotkeyReleased(at: 16.0)
+    c.holdEnded(at: 16.0)
     c.asrStreamEnded(at: 16.1)
     #expect(!hud.states.contains(.notice(DictationController.noSpeechNotice)),
             "使用者後來有講話，不該還在唸他沒偵測到語音")
@@ -2383,7 +2339,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @MainActor
 @Test func hudRecoversFromWarningWhenTextArrivesAsFinalized() {
     let (c, _, _, _, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.noSpeechDetected, at: 13.0)
     #expect(hud.states.last == .noSpeechDetected(mode: .hold))
     c.handleTranscript(.finalized("後來我開口了"), at: 14.0)
@@ -2397,7 +2353,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @MainActor
 @Test func finalizedLeavesTheVolatilePreviewAloneWhenNoWarningIsShowing() {
     let (c, _, _, _, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.volatile("今天天"), at: 10.5)
     #expect(hud.states.last == .listening(mode: .hold, volatile: "今天天"))
     c.handleTranscript(.finalized("今天天氣"), at: 10.8)
@@ -2430,7 +2386,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     env.failInsertsRemaining = 2                    // keystroke 與 paste 都失敗
     let spy = ClipboardSpy(earlierRescueInClipboard: earlierRescueInClipboard)
     let (c, _, hud) = makeStatefulController(env: env, clipboard: spy)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("使用者說了一整句話"), at: 10.5)
 
     #expect(env.text(in: "A") == "PREVIOUS", "插入失敗＝一個字都沒進欄位")
@@ -2451,8 +2407,8 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @Test func rescuesWithinOneSessionCarryTheSameRound() {
     let spy = ClipboardSpy()
     let (c, _, _, key, _, _) = makeController(clipboard: spy)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.5)                      // 非 tap → .finishing（批次上傳窗）
+    c.holdBegan(at: 10.0)
+    c.holdEnded(at: 10.5)                           // 非 tap → .finishing（批次上傳窗）
     c.userActivityDetected(at: 11.0)                // 上傳中切 App → freeze
     c.handleTranscript(.finalized("第一句"), at: 11.5)
     c.handleTranscript(.finalized("第二句"), at: 12.0)
@@ -2468,14 +2424,14 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @Test func rescuesFromDifferentSessionsCarryDifferentRounds() {
     let spy = ClipboardSpy()
     let (c, _, _, _, _, _) = makeController(clipboard: spy)
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 10.5)
+    c.holdBegan(at: 10.0)
+    c.holdEnded(at: 10.5)
     c.userActivityDetected(at: 11.0)                // freeze
     c.handleTranscript(.finalized("第一段"), at: 11.5)
     c.asrStreamEnded(at: 11.6)                      // frozen → 封存
     #expect(!c.ledger.isActive)
-    c.hotkeyPressed(at: 20.0)                       // 新 session：generation 跳號
-    c.hotkeyReleased(at: 20.5)
+    c.holdBegan(at: 20.0)                           // 新 session：generation 跳號
+    c.holdEnded(at: 20.5)
     c.userActivityDetected(at: 21.0)                // 再次 freeze
     c.handleTranscript(.finalized("第二段"), at: 21.5)
     #expect(spy.texts == ["第一段", "第二段"])
@@ -2496,14 +2452,14 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
     let spy = ClipboardSpy()
     let (c, _, asr, key, _, _) = makeController(polisher: intent, rangeReplacer: FakeRangeReplacer(),
                                                 clipboard: spy, fieldReader: reader)
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     c.handleTranscript(.finalized("改正式一點"), at: 10.5)
-    c.hotkeyReleased(at: 11.0)                      // 長按放開 → 排空
+    c.holdEnded(at: 11.0)                           // 長按放開 → 排空
     asr.continuation?.finish()
     c.asrStreamEnded(at: 11.1)                      // 排空結束 → 延續窗（LLM 在途）
     let oldGeneration = c.ledger.generation
     c.userActivityDetected(at: 11.5)                // 延續窗點別處 ＝ 立即封存
-    c.hotkeyPressed(at: 20.0)                       // 使用者已開新 session
+    c.holdBegan(at: 20.0)                           // 使用者已開新 session
     #expect(c.ledger.generation != oldGeneration, "前提：新 session 已把世代推進")
     intent.release()                                // 舊 session 的 LLM 結果此刻才回來
     await c.lastIntentTask?.value
@@ -2520,7 +2476,7 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @MainActor
 @Test func streamEndingWhileListeningStopsTheMicrophone() throws {
     let (c, audio, _, _, _, hud) = makeController()
-    c.hotkeyPressed(at: 10.0)
+    c.holdBegan(at: 10.0)
     try #require(c.phase == .listening(.hold))
     try #require(audio.stopCount == 0)
 
@@ -2535,9 +2491,9 @@ private func selectionField(_ text: String, location: Int) -> FieldContext {
 @MainActor
 @Test func streamEndingWhileQueuedDoesNotStopTheQueuedCapture() throws {
     let (c, audio, _, _, _, _) = makeController()
-    c.hotkeyPressed(at: 10.0)
-    c.hotkeyReleased(at: 11.0)                  // 放開 → 排空（停一次麥克風）
-    c.hotkeyPressed(at: 11.5)                   // 排空中按下 → 排隊錄音
+    c.holdBegan(at: 10.0)
+    c.holdEnded(at: 11.0)                       // 放開 → 排空（停一次麥克風）
+    c.holdBegan(at: 11.5)                       // 排空中按下 → 排隊錄音
     try #require(audio.stopCount == 1)
     try #require(audio.startCount == 2)
 

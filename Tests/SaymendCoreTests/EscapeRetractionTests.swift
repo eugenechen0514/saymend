@@ -16,7 +16,7 @@ import Testing
         let polisher = GatedIntentService()
         polisher.outcomeByRaw = ["呃你好": .newContent("你好。"), "再見": .newContent("再見。")]
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("呃你好"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         #expect(env.text(in: "A") == Self.previous + "你好。")
@@ -37,7 +37,7 @@ import Testing
         polisher.gated = true
         polisher.outcome = .newContent("已經落地的字。")
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("已經落地的字"), at: 10.5)
         c.tick(at: 12.1)                                          // 閉合 → 潤飾發出（被 gate 卡住）
         #expect(env.text(in: "A") == Self.previous + "已經落地的字")
@@ -55,7 +55,7 @@ import Testing
         env.addField("B", text: "5678")
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("1234"), at: 10.5)
         #expect(env.text(in: "A") == "1234")
         env.focus("B")                                            // 頁面 JS 跳格：無 keyDown、無 mouseDown、非切 App
@@ -73,7 +73,7 @@ import Testing
         env.addField("A", text: "")
         env.addField("B", text: "")
         let (c, _, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("字"), at: 10.5)
         env.focus("B")
         env.typeUserText("字")                                    // B 現在與 A 長得一模一樣
@@ -93,7 +93,7 @@ import Testing
         let clipboard = ClipboardSpy()
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher, clipboard: clipboard, history: history)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("呃你好"), at: 11.0)
         #expect(env.text(in: "A") == Self.previous + "呃你好", "純追加不得因缺 AX 而停")
         c.tick(at: 12.6); await c.lastIntentTask?.value
@@ -118,7 +118,7 @@ import Testing
             let polisher = GatedIntentService()
             polisher.outcome = .newContent(polished)
             let (c, _, _) = makeStatefulController(env: env, polisher: polisher)
-            c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+            c.togglePressed(at: 10.1)
             c.handleTranscript(.finalized("abcd"), at: 11.0)
             c.tick(at: 12.6); await c.lastIntentTask?.value
             #expect(env.text(in: "A") == expected)
@@ -134,7 +134,7 @@ import Testing
         let polisher = GatedIntentService()
         polisher.outcome = .newContent("你好。")
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("呃你好"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         env.typeUserText("手打")
@@ -152,7 +152,7 @@ import Testing
         polisher.outcome = .newContent("新字")
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher, history: history)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("新字"), at: 11.0)          // 緩衝：不上屏
         #expect(env.text(in: "A") == "前舊字後")
         c.tick(at: 12.6); await c.lastIntentTask?.value            // 選取替換
@@ -167,7 +167,7 @@ import Testing
         let env = StatefulFieldEnvironment()
         env.addField("A", text: Self.previous)
         let (c, _, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("字"), at: 10.5)
         c.userActivityDetected(at: 10.8)
         c.escapePressed()
@@ -183,7 +183,7 @@ import Testing
         let polisher = GatedIntentService()
         polisher.outcomeByRaw = ["內容": .newContent("內容。"), "改一下": .editedSession("改。"), "復原": .undo]
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("內容"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value           // 潤飾 unverified → keepRaw（建版本）
         c.handleTranscript(.finalized("改一下"), at: 13.0)
@@ -206,7 +206,7 @@ import Testing
         polisher.gated = true
         polisher.outcomeByRaw = ["第一段": .newContent("第一段。"), "第二段": .newContent("第二段。")]
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("第一段"), at: 11.0)
         c.tick(at: 12.6)                                          // 第一段潤飾發出（卡住）
         c.handleTranscript(.finalized("第二段"), at: 13.0)        // 尾端前進
@@ -225,7 +225,7 @@ import Testing
         let polisher = GatedIntentService()
         polisher.outcome = .newContent("字。")
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("字"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         c.handleTranscript(.finalized("再一句"), at: 13.0)
@@ -266,7 +266,7 @@ import Testing
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher)
         c.settings.escapeRetractsPolishedText = cell.retractsPolished
         c.settings.escapeRetractsFrozenSession = cell.retractsFrozen
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("呃你好"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         c.handleTranscript(.finalized("再見"), at: 13.0)                 // raw，尚未閉合
@@ -288,7 +288,7 @@ import Testing
         polisher.gatedRaws = ["第一段"]
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher)
         c.settings.escapeRetractsPolishedText = false
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("呃"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value               // degraded：raw 留在欄位
         c.handleTranscript(.finalized("第一段"), at: 13.0)
@@ -309,7 +309,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher, history: history)
         c.settings.escapeRetractsPolishedText = false
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("呃第一句"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         c.handleTranscript(.finalized("第二句"), at: 13.0)
@@ -328,7 +328,7 @@ import Testing
         polisher.outcomeByRaw = ["內容": .newContent("內容。"), "改一下": .editedSession("改好了。")]
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher)
         c.settings.escapeRetractsPolishedText = false
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("內容"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         c.handleTranscript(.finalized("改一下"), at: 13.0)
@@ -347,7 +347,7 @@ import Testing
         polisher.outcomeByRaw = ["一": .newContent("一。"), "二": .newContent("二。"), "復原": .undo]
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher)
         c.settings.escapeRetractsPolishedText = false
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("一"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         c.handleTranscript(.finalized("二"), at: 13.0)
@@ -371,7 +371,7 @@ import Testing
         polisher.gatedRaws = ["復原"]
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher)
         c.settings.escapeRetractsPolishedText = false
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("呃"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         c.handleTranscript(.finalized("一"), at: 13.0)
@@ -397,7 +397,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher, history: history)
         c.settings.escapeRetractsPolishedText = false
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("新字"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         #expect(env.text(in: "A") == "前新字後")
@@ -416,7 +416,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher, history: history)
         c.settings.escapeRetractsFrozenSession = true
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("呃你好"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         env.typeUserText("手打"); c.userActivityDetected(at: 13.0)
@@ -437,7 +437,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher, history: history)
         c.settings.escapeRetractsFrozenSession = true
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("呃你好"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         env.select(in: "A", location: Self.previous.utf16.count + 1, length: 0)   // 游標移到「你」之後
@@ -456,7 +456,7 @@ import Testing
         env.addField("A", text: Self.previous)
         let (c, _, hud) = makeStatefulController(env: env)
         c.settings.escapeRetractsFrozenSession = true
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("字"), at: 10.5)
         c.userActivityDetected(at: 10.8)
         c.escapePressed()
@@ -473,7 +473,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher, history: history)
         c.settings.escapeRetractsPolishedText = false
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("呃你好"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         c.userActivityDetected(at: 13.0)

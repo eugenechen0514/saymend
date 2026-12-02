@@ -31,7 +31,7 @@ import Testing
         let feedback = FakeFeedback()
         let (c, _, _, _, _, hud) = makeController(polisher: polisher, rangeReplacer: ax,
                                                   feedback: feedback, history: history)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("首句"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         #expect(c.ledger.sessionText == "首句。")
@@ -61,7 +61,7 @@ import Testing
         let history = FakeHistory()
         let feedback = FakeFeedback()
         let (c, _, _, _, _, hud) = makeController(polisher: polisher, feedback: feedback, history: history)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("首句"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
 
@@ -87,7 +87,7 @@ import Testing
         let feedback = FakeFeedback()
         let (c, _, _, _, _, hud) = makeController(polisher: polisher, rangeReplacer: nil,
                                                   feedback: feedback, history: history)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("首句"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         #expect(c.ledger.sessionText == "首句")             // 無 AX：潤飾也套不上，raw 照留
@@ -119,7 +119,7 @@ import Testing
         let feedback = FakeFeedback()
         let (c, _, _, _, _, hud) = makeController(polisher: polisher, rangeReplacer: ax,
                                                   feedback: feedback, history: history)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("首句"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         #expect(c.ledger.canUndo)                          // 前提：真的有步驟可回
@@ -146,7 +146,7 @@ import Testing
         let history = FakeHistory()
         let feedback = FakeFeedback()
         let (c, _, _, _, _, hud) = makeController(polisher: polisher, feedback: feedback, history: history)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("首句"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
 
@@ -173,7 +173,7 @@ import Testing
         let feedback = FakeFeedback()
         let (c, _, _, _, _, hud) = makeController(polisher: polisher, rangeReplacer: nil,
                                                   feedback: feedback, history: history)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("首句"), at: 11.0)
         c.tick(at: 12.6); await c.lastIntentTask?.value
         #expect(c.ledger.canUndo)                          // keepRaw 也建版本，故有步驟可回

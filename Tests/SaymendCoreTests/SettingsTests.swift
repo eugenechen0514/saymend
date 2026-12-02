@@ -11,7 +11,8 @@ private func freshSettings() -> (AppSettings, UserDefaults) {
 
 @Test func defaultsAreSane() {
     let (s, _) = freshSettings()
-    #expect(s.hotkey == .rightCommand)
+    #expect(s.holdHotkey == HotkeyBinding(trigger: .single, key: .rightCommand))
+    #expect(s.toggleHotkey == HotkeyBinding(trigger: .off, key: .rightOption))
     #expect(s.outputLanguage == .followSpeech)
     #expect(s.llmBaseURLString == "https://api.openai.com/v1")
     #expect(s.asrLocaleIdentifier == "zh-TW")
@@ -19,10 +20,12 @@ private func freshSettings() -> (AppSettings, UserDefaults) {
 
 @Test func settingsRoundTripThroughDefaults() {
     let (s, _) = freshSettings()
-    s.hotkey = .rightOption
+    s.holdHotkey = HotkeyBinding(trigger: .double, key: .leftOption)
+    s.toggleHotkey = HotkeyBinding(trigger: .single, key: .rightControl)
     s.outputLanguage = .zhTW
     s.llmModel = "llama3"
-    #expect(s.hotkey == .rightOption)
+    #expect(s.holdHotkey == HotkeyBinding(trigger: .double, key: .leftOption))
+    #expect(s.toggleHotkey == HotkeyBinding(trigger: .single, key: .rightControl))
     #expect(s.outputLanguage == .zhTW)
     #expect(s.llmModel == "llama3")
 }
@@ -50,10 +53,25 @@ private func freshSettings() -> (AppSettings, UserDefaults) {
     #expect(c.apiKey == "k")
 }
 
-@Test func hotkeyKeyCodes() {
-    #expect(HotkeyChoice.rightCommand.keyCode == 54)
-    #expect(HotkeyChoice.rightOption.keyCode == 61)
-    #expect(HotkeyChoice.rightControl.keyCode == 62)
+/// 升級：舊版單一熱鍵（當時按住＝錄音、短按＝鎖定）→ 按住熱鍵沿用、點按關閉
+@Test func legacyHotkeyMigratesToHoldBinding() {
+    let (s, d) = freshSettings()
+    d.set("rightControl", forKey: "hotkey")
+    #expect(s.holdHotkey == HotkeyBinding(trigger: .single, key: .rightControl))
+    #expect(s.toggleHotkey == HotkeyBinding(trigger: .off, key: .rightOption))
+
+    let (t, e) = freshSettings()
+    e.set("rightOption", forKey: "hotkey")
+    #expect(t.holdHotkey == HotkeyBinding(trigger: .single, key: .rightOption))
+    #expect(t.toggleHotkey.key == .rightCommand)   // 預設點按鍵避開按住鍵
+
+    let (u, f) = freshSettings()
+    f.set("garbage", forKey: "hotkey")
+    #expect(u.holdHotkey == HotkeyBinding(trigger: .single, key: .rightCommand))
+    // 新設定一旦存過就不再看舊值
+    f.set("rightControl", forKey: "hotkey")
+    u.holdHotkey = HotkeyBinding(trigger: .off, key: .fn)
+    #expect(u.holdHotkey == HotkeyBinding(trigger: .off, key: .fn))
 }
 
 @Test(

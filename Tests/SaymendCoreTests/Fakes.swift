@@ -434,6 +434,13 @@ final class FakeHistory: HistoryRecording {
     func recordExchange(_ record: HistoryExchangeRecord) { exchanges.append(record) }
     func recordASRDiagnostic(_ record: ASRDiagnosticRecord) { diagnostics.append(record) }
     func finishSession(id: String, finalText: String?) { finished.append((id, finalText)) }
+    private(set) var discarded: [String] = []
+    func discardSession(id: String) {
+        discarded.append(id)
+        sessions.removeAll { $0.id == id }
+        exchanges.removeAll { $0.sessionID == id }
+        diagnostics.removeAll { $0.sessionID == id }
+    }
     func recentSessions(limit: Int) -> [HistorySessionRecord] { Array(sessions.suffix(limit).reversed()) }
     func exchanges(sessionID: String) -> [HistoryExchangeRecord] { exchanges.filter { $0.sessionID == sessionID } }
     func asrDiagnostics(sessionID: String) -> [ASRDiagnosticRecord] { diagnostics.filter { $0.sessionID == sessionID } }

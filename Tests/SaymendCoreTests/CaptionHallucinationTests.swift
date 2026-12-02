@@ -111,9 +111,9 @@ import Testing
     /// 整段只有罐頭語：一個字都不上屏、不送潤飾；沒有東西可修正，提示取代延續窗
     @Test func aSessionWithOnlyACaptionInsertsNothingAndEndsWithTheNotice() async {
         let (c, _, _, key, polisher, hud) = makeController()
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(caption, at: 11.0)
-        c.hotkeyReleased(at: 12.0)
+        c.holdEnded(at: 12.0)
         c.asrStreamEnded(at: 12.1)
         await c.lastIntentTask?.value
 
@@ -128,7 +128,7 @@ import Testing
     @Test func theCaptionIsRecordedInHistoryWithItsQuality() throws {
         let history = FakeHistory()
         let (c, _, _, _, _, _) = makeController(history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.captionHallucination("(字幕製作:貝爾)",
                                                  quality: .init(minAvgLogprob: -0.875,
                                                                 maxCompressionRatio: 1.0,
@@ -149,7 +149,7 @@ import Testing
     /// 先前的定稿要照時閉合，送去潤飾的也只有真的文字。
     @Test func aCaptionDoesNotFeedTheSegmenter() async {
         let (c, _, _, _, polisher, _) = makeController()
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("今天天氣不錯"), at: 10.5)
         // quietGap 1.5 秒：沒重置 → 12.0 距 10.5 剛好 1.5 秒，話語閉合；被重置 → 只差 0.1 秒，不閉合
         c.handleTranscript(caption, at: 11.9)
@@ -162,10 +162,10 @@ import Testing
     /// 有真的文字時照常進延續窗，提示疊在上面——略過的那句若其實是使用者說的，不提示就無聲消失了
     @Test func withRealTextTheSessionLingersAndTheNoticeStillShows() {
         let (c, _, _, key, _, hud) = makeController()
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("今天天氣不錯"), at: 10.5)
         c.handleTranscript(caption, at: 11.0)
-        c.hotkeyReleased(at: 12.0)
+        c.holdEnded(at: 12.0)
         c.asrStreamEnded(at: 12.1)
 
         #expect(key.ops == [.insert("今天天氣不錯")])
@@ -181,7 +181,7 @@ import Testing
     /// 罐頭語不是使用者開口的證據：橘色示警不能因它解除
     @Test func aCaptionDoesNotReleaseTheNoSpeechWarning() {
         let (c, _, _, _, _, hud) = makeController()
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.noSpeechDetected, at: 13.0)
         c.handleTranscript(caption, at: 14.0)
         #expect(hud.states.last == .noSpeechDetected(mode: .hold))
@@ -191,10 +191,10 @@ import Testing
     /// 「麥克風可能太遠」會讓使用者往錯的方向調
     @Test func theCaptionNoticeWinsOverTheNoSpeechNotice() {
         let (c, _, _, _, _, hud) = makeController()
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.noSpeechDetected, at: 13.0)
         c.handleTranscript(caption, at: 14.0)
-        c.hotkeyReleased(at: 15.0)
+        c.holdEnded(at: 15.0)
         c.asrStreamEnded(at: 15.1)
 
         #expect(hud.states.last == .notice(DictationController.captionHallucinationNotice))
@@ -205,16 +205,16 @@ import Testing
     /// 旗標是「這一段」的：延續窗內續聽的下一段沒有罐頭語，就不再提示
     @Test func theNoticeDoesNotLeakIntoTheNextListeningSegment() {
         let (c, _, _, _, _, hud) = makeController()
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
         c.handleTranscript(caption, at: 11.0)
-        c.hotkeyReleased(at: 12.0)
+        c.holdEnded(at: 12.0)
         c.asrStreamEnded(at: 12.1)
         #expect(c.isLingering)                         // 前提：下一次按下是同 session 續聽
 
-        c.hotkeyPressed(at: 13.0)
+        c.holdBegan(at: 13.0)
         c.handleTranscript(.finalized("第二句"), at: 13.5)
-        c.hotkeyReleased(at: 14.0)
+        c.holdEnded(at: 14.0)
         c.asrStreamEnded(at: 14.1)
 
         let notices = hud.states.filter { $0 == .notice(DictationController.captionHallucinationNotice) }
@@ -227,9 +227,9 @@ import Testing
         let env = StatefulFieldEnvironment()
         env.addField("A", text: "", bundleID: "com.foo.app")
         let (c, asr, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)
-        c.hotkeyPressed(at: 11.5)                       // 排空中按下：排隊
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)
+        c.holdBegan(at: 11.5)                           // 排空中按下：排隊
         c.handleTranscript(caption, at: 11.8)          // 舊串流排空時解出罐頭語
 
         c.asrStreamEnded(at: 12.0)
@@ -243,9 +243,9 @@ import Testing
     /// 那是使用者真的說了，控制器不得自作主張再濾一次。
     @Test func aFinalizedWithTheSameWordsIsInsertedNormally() {
         let (c, _, _, key, _, hud) = makeController()
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("謝謝觀看"), at: 10.5)
-        c.hotkeyReleased(at: 11.0)
+        c.holdEnded(at: 11.0)
         c.asrStreamEnded(at: 11.1)
         #expect(key.ops == [.insert("謝謝觀看")])
         #expect(!hud.states.contains(.notice(DictationController.captionHallucinationNotice)))

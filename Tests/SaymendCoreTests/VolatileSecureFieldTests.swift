@@ -36,7 +36,7 @@ import Testing
         env.addField("A", text: "", bundleID: "com.foo.app")
         env.addField("P", text: "", isSecure: true)
         let (c, asr, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.volatile("我的密碼是"), at: 10.3)
         #expect(hud.states.last == .listening(mode: .hold, volatile: "我的密碼是"), "前提：一般欄位照常預覽")
 
@@ -62,7 +62,7 @@ import Testing
         env.addField("U", text: "", subroleUnknown: true, bundleID: "com.slow.app")
         let history = FakeHistory()
         let (c, asr, hud) = makeStatefulController(env: env, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         #expect(history.sessions.count == 1, "前提：歷史確實在記錄（否則下面的「沒寫」是空話）")
         let before = hud.states.count
 
@@ -87,7 +87,7 @@ import Testing
         env.addField("U", text: "", subroleUnknown: true, bundleID: "com.slow.app")
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.volatile("一"), at: 10.2)
         env.focus("U")
         c.handleTranscript(.volatile("一二"), at: 10.4)    // 遮罩
@@ -114,7 +114,7 @@ import Testing
         let spy = ClipboardSpy()
         let (c, _, _) = makeStatefulController(env: env, clipboard: spy, history: history)
         let quality = TranscriptQuality(minAvgLogprob: -0.25, maxCompressionRatio: 1.125, segmentCount: 1)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.focus("U")
         c.handleTranscript(.volatile("密"), at: 10.4)      // secureUnknown → 遮罩
         c.userActivityDetected(at: 10.5)                   // 點進 U ＝凍結
@@ -136,7 +136,7 @@ import Testing
         let env = StatefulFieldEnvironment()
         env.addField("A", text: "", bundleID: "com.foo.app")
         let (c, _, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         #expect(c.ledger.fieldIdentity != nil, "前提：session 起點有 identity")
         c.handleTranscript(.volatile("a"), at: 10.2)
         #expect(hud.states.last == .listening(mode: .hold, volatile: "a"))
@@ -158,7 +158,7 @@ import Testing
     @Test func noIdentityFromTheStartKeepsShowingThePreview() {
         let reader = FakeFieldReader()                     // 有聚焦元素、無 identity
         let (c, _, _, _, _, hud) = makeController(fieldReader: reader)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         #expect(c.ledger.fieldIdentity == nil, "前提：起點就沒有 identity")
         c.handleTranscript(.volatile("你"), at: 10.5)
         #expect(reader.snapshots == 2, "前提：閘門確實查過（預設閘門由 snapshot 推導）")
@@ -172,7 +172,7 @@ import Testing
         env.addField("A", text: "", bundleID: "com.foo.app")
         env.addField("B", text: "", bundleID: "com.foo.app")
         let (c, _, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.focus("B")
         c.handleTranscript(.volatile("x"), at: 10.3)
         #expect(env.fieldGateCalls == 1, "前提：閘門查過且回 .different")
@@ -186,7 +186,7 @@ import Testing
         let env = StatefulFieldEnvironment()
         env.addField("A", text: "", bundleID: "com.foo.app")
         let (c, _, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         let before = hud.states.count
         c.handleTranscript(.volatile(""), at: 10.3)
         #expect(hud.states.count == before + 1, "前提：這則確實有呈現")
@@ -201,7 +201,7 @@ import Testing
         let env = StatefulFieldEnvironment()
         env.addField("A", text: "", bundleID: "com.foo.app")
         let (c, _, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.volatile("a"), at: 10.2)
         env.blur()
         c.handleTranscript(.volatile("ab"), at: 10.4)
@@ -210,7 +210,7 @@ import Testing
         c.escapePressed()
         #expect(!c.ledger.isActive)
         env.focus("A")
-        c.hotkeyPressed(at: 20.0)
+        c.holdBegan(at: 20.0)
         c.handleTranscript(.volatile("新"), at: 20.3)
         #expect(hud.states.last == .listening(mode: .hold, volatile: "新"))
     }
@@ -220,18 +220,18 @@ import Testing
         let env = StatefulFieldEnvironment()
         env.addField("A", text: "", bundleID: "com.foo.app")
         let (c, asr, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.volatile("a"), at: 10.2)
         env.blur()
         c.handleTranscript(.volatile("ab"), at: 10.4)
         #expect(hud.states.last == .listening(mode: .hold, volatile: ""), "前提：已遮")
 
-        c.hotkeyReleased(at: 11.0)                         // 非 tap → 排空
+        c.holdEnded(at: 11.0)                              // 非 tap → 排空
         asr.continuation?.finish()
         c.asrStreamEnded(at: 11.1)
         #expect(c.isLingering, "前提：進了延續窗")
         env.focus("A")
-        c.hotkeyPressed(at: 12.0)                          // 延續窗內再按＝續聽
+        c.holdBegan(at: 12.0)                              // 延續窗內再按＝續聽
         #expect(c.phase == .listening(.hold))
         #expect(c.ledger.isActive, "前提：同一個 session 續聽，不是新 session")
         c.handleTranscript(.volatile("續"), at: 12.3)
@@ -247,7 +247,7 @@ import Testing
         env.addField("U", text: "", subroleUnknown: true, bundleID: "com.slow.app")
         env.select(in: "A", location: 0, length: 3)
         let (c, _, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         #expect(hud.states.last == .selectionListening(mode: .hold, volatile: ""), "前提：選取即目標")
         env.focus("U")
         let before = hud.states.count
@@ -264,8 +264,8 @@ import Testing
         let env = StatefulFieldEnvironment()
         env.addField("A", text: "", bundleID: "com.foo.app")
         let (c, _, hud) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
-        c.hotkeyReleased(at: 11.0)                         // 非 tap → finishing
+        c.holdBegan(at: 10.0)
+        c.holdEnded(at: 11.0)                              // 非 tap → finishing
         #expect(hud.states.last == .hidden, "前提：進了排空窗")
         c.handleTranscript(.volatile("x"), at: 11.2)
         #expect(!volatiles(hud.states).contains("x"))
@@ -279,7 +279,7 @@ import Testing
     @Test func volatileGateKeepsTheLeaseBalancedWithTheDefaultGate() {
         let r = FakeFieldReader.sessionField()
         let (c, _, _, _, _, _) = makeController(fieldReader: r)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.volatile("一"), at: 10.2)
         c.handleTranscript(.volatile("一二"), at: 10.4)
         c.handleTranscript(.volatile("一二三"), at: 10.6)
@@ -293,7 +293,7 @@ import Testing
         let env = StatefulFieldEnvironment()
         env.addField("A", text: "", bundleID: "com.foo.app")
         let (c, _, _) = makeStatefulController(env: env)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.volatile("一"), at: 10.2)
         c.handleTranscript(.volatile("一二"), at: 10.4)
         c.handleTranscript(.volatile("一二三"), at: 10.6)
@@ -315,7 +315,7 @@ import Testing
         let spy = ClipboardSpy()
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher, clipboard: spy, history: history)
         let quality = TranscriptQuality(minAvgLogprob: -0.25, maxCompressionRatio: 1.125, segmentCount: 1)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.focus("P")
         c.handleTranscript(.volatile("1234"), at: 10.3)
         #expect(!c.ledger.isActive, "前提：在暫時文字階段就已硬停")

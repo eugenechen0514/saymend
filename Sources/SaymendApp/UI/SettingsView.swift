@@ -103,7 +103,8 @@ struct GeneralSettingsTab: View {
     /// 輸入裝置（輸入裝置 spec §6.1）；nil＝不顯示「輸入裝置」
     let audioCatalog: AudioDeviceCatalog?
 
-    @State private var hotkey: HotkeyChoice
+    @State private var holdHotkey: HotkeyBinding
+    @State private var toggleHotkey: HotkeyBinding
     @State private var language: OutputLanguage
     @State private var baseURL: String
     @State private var model: String
@@ -167,7 +168,8 @@ struct GeneralSettingsTab: View {
         self.whisperLocalProgress = whisperLocalProgress
         self.whisperLocalLastLoad = whisperLocalLastLoad
         _modelWaitTimeout = State(initialValue: settings.whisperModelWaitTimeout)
-        _hotkey = State(initialValue: settings.hotkey)
+        _holdHotkey = State(initialValue: settings.holdHotkey)
+        _toggleHotkey = State(initialValue: settings.toggleHotkey)
         _escapeRetraction = State(initialValue: EscapeRetractionSetting.snapshot(of: settings))
         _language = State(initialValue: settings.outputLanguage)
         _baseURL = State(initialValue: settings.llmBaseURLString)
@@ -276,7 +278,8 @@ struct GeneralSettingsTab: View {
             guard providerKind == .claudeCLI, let detector else { return }
             detection = await detector.detect(override: cliPathOverride.isEmpty ? nil : cliPathOverride)
         }
-        .onChange(of: hotkey) { _, v in settings.hotkey = v }
+        .onChange(of: holdHotkey) { _, v in settings.holdHotkey = v }
+        .onChange(of: toggleHotkey) { _, v in settings.toggleHotkey = v }
         .onChange(of: language) { _, v in settings.outputLanguage = v }
         .onChange(of: baseURL) { _, v in settings.llmBaseURLString = v }
         .onChange(of: model) { _, v in settings.llmModel = v }
@@ -300,9 +303,7 @@ struct GeneralSettingsTab: View {
     /// `EscapeRetractionSettingsUITests` 從完整 `GeneralSettingsTab.body` 展開到這裡找它們。
     @ViewBuilder private var dictationSection: some View {
         Section("聽寫") {
-            Picker("聽寫熱鍵", selection: $hotkey) {
-                ForEach(HotkeyChoice.allCases, id: \.self) { Text($0.displayName).tag($0) }
-            }
+            hotkeyRows
             Picker("輸出語系", selection: $language) {
                 ForEach(OutputLanguage.allCases, id: \.self) { Text($0.displayName).tag($0) }
             }
@@ -312,6 +313,49 @@ struct GeneralSettingsTab: View {
             // 兩個 case 直接展開而非 ForEach：ForEach 的內容是惰性 closure，可見性測試的反射看不進去
             escapeRetractionControl(.polishedText)
             escapeRetractionControl(.frozenSession)
+        }
+    }
+
+    /// 兩組熱鍵（設計 docs/superpowers/specs/2026-12-02-hotkey-modes-design.md）：各一列「觸發方式＋按鍵」，可同時啟用。
+    @ViewBuilder private var hotkeyRows: some View {
+        LabeledContent("按住錄音") {
+            HStack {
+                Picker("觸發", selection: $holdHotkey.trigger) {
+                    ForEach(HotkeyTrigger.allCases, id: \.self) { Text($0.holdDisplayName).tag($0) }
+                }
+                Picker("按鍵", selection: $holdHotkey.key) {
+                    ForEach(ModifierKey.allCases, id: \.self) { Text($0.displayName).tag($0) }
+                }
+                .disabled(!holdHotkey.isEnabled)
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
+        LabeledContent("點按開關") {
+            HStack {
+                Picker("觸發", selection: $toggleHotkey.trigger) {
+                    ForEach(HotkeyTrigger.allCases, id: \.self) { Text($0.toggleDisplayName).tag($0) }
+                }
+                Picker("按鍵", selection: $toggleHotkey.key) {
+                    ForEach(ModifierKey.toggleChoices, id: \.self) { Text($0.displayName).tag($0) }
+                }
+                .disabled(!toggleHotkey.isEnabled)
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
+        if HotkeyBinding.conflicts(hold: holdHotkey, toggle: toggleHotkey) {
+            Text("兩組熱鍵用了同一顆鍵，點按開關暫不生效。請改選其他按鍵。")
+                .font(.caption)
+                .foregroundStyle(.red)
+        }
+        Text("按住錄音：按下開始、放開結束；按不到 0.3 秒、或剛按下就接著按其他鍵（例如 ⌘C）不算。點按開關：點一下（或點兩下）開始，再觸發一次結束。")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        if holdHotkey.isEnabled && holdHotkey.key == .fn {
+            Text("使用 Fn 前，請到「系統設定 › 鍵盤」把「按下 🌐 鍵時」設為「不執行任何動作」，以免同時跳出表情符號或切換輸入法。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 

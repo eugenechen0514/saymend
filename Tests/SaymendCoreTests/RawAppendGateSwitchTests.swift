@@ -115,7 +115,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, clipboard: clipboard, history: history)
         c.settings.rawAppendGateEnabled = false
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
         env.focus("B")
         c.handleTranscript(.finalized("第二句"), at: 11.0)
@@ -147,7 +147,7 @@ import Testing
         c.settings.rawAppendGateEnabled = false
         #expect(!c.settings.rawAppendGateEnabled,
                 "前提：開關真的關掉了。少了這條，接線一斷本測試會靜默退化成既有硬停測試的重複")
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
         env.afterFieldGate = { [weak env] in
             env?.afterFieldGate = nil
@@ -189,7 +189,7 @@ import Testing
         c.settings.rawAppendGateEnabled = false
         #expect(!c.settings.rawAppendGateEnabled,
                 "前提：開關真的關掉了。少了這條，接線一斷本測試會靜默退化成既有硬停測試的重複")
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
         env.afterFieldGate = { [weak env] in
             env?.afterFieldGate = nil
@@ -235,7 +235,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, clipboard: clipboard, history: history)
         c.settings.rawAppendGateEnabled = false
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.failInsertsRemaining = 1                               // primary 拋錯一次 → 走備援
         // 查詢序：1＝controller 的密碼守衛，2＝coordinator 的 W1，3＝primary 拋錯後的 W1′。
         // 在第 2 次之後搬焦點，讓 W1′ 那次看到 `.different`。硬編碼的序號，日後路徑增減閘門查詢
@@ -266,7 +266,7 @@ import Testing
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher,
                                                  clipboard: clipboard, history: history)
         c.settings.rawAppendGateEnabled = false
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.failInsertsRemaining = 1
         env.afterFieldGate = { [weak env] in
             guard env?.fieldGateCalls == 2 else { return }
@@ -302,7 +302,7 @@ import Testing
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher,
                                                  clipboard: clipboard, history: history)
         c.settings.rawAppendGateEnabled = false
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.failInsertsRemaining = 1
         env.afterFieldGate = { [weak env] in
             guard env?.fieldGateCalls == 2 else { return }

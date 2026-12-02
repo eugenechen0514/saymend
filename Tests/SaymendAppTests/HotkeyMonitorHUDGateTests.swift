@@ -1,5 +1,6 @@
 import CoreGraphics
 import Testing
+import SaymendCore
 @testable import SaymendApp
 
 /// 迴歸測試：延續窗／鎖定聽寫下，點自家 HUD 的「復原」鈕不得被當成使用者活動。
@@ -9,7 +10,7 @@ import Testing
 
     private func makeMonitor(capturing: @escaping () -> Bool,
                              onHUD: @escaping (CGPoint) -> Bool) -> HotkeyMonitor {
-        let monitor = HotkeyMonitor(hotkey: { .rightCommand }, isCapturing: capturing)
+        let monitor = HotkeyMonitor(bindings: { (HotkeyBinding(trigger: .single, key: .rightCommand), HotkeyBinding(trigger: .off, key: .rightOption)) }, isCapturing: capturing)
         monitor.isEventOnOwnHUD = onHUD
         return monitor
     }

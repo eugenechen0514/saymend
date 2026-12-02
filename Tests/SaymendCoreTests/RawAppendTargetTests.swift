@@ -51,7 +51,7 @@ import Testing
         let clipboard = ClipboardSpy(earlierRescueInClipboard: earlierRescueInClipboard)
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, clipboard: clipboard, history: history)
-        c.hotkeyPressed(at: 10.0)                                  // session 起在 A
+        c.holdBegan(at: 10.0)                                      // session 起在 A
         // 只攔第一次閘門查詢（controller 的密碼守衛）：答完之後才搬焦點，製造窄窗口
         env.afterFieldGate = { [weak env] in
             env?.afterFieldGate = nil
@@ -79,7 +79,7 @@ import Testing
         let clipboard = ClipboardSpy()
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, clipboard: clipboard, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
         #expect(env.text(in: "A") == "第一句", "前提：第一句本來就該落在 A")
 
@@ -107,7 +107,7 @@ import Testing
         env.addField("B", text: "", bundleID: "com.foo.app")
         let clipboard = ClipboardSpy()
         let (c, _, hud) = makeStatefulController(env: env, clipboard: clipboard)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.failInsertsRemaining = 1                               // 主 inserter 拋錯一次 → 走備援
         // 第 1 次查詢＝controller 的密碼守衛；第 2 次＝coordinator 在 primary 之前。
         // 在第 2 次之後搬焦點，讓 primary 失敗後的那一次查詢（第 3 次）看到 .different。
@@ -140,7 +140,7 @@ import Testing
         let clipboard = ClipboardSpy()
         let history = FakeHistory()
         let (c, _, _, key, _, hud) = makeController(clipboard: clipboard, fieldReader: reader, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
         c.handleTranscript(.finalized("第二句"), at: 11.0)
 
@@ -159,7 +159,7 @@ import Testing
         env.addField("A", text: "", bundleID: "com.foo.app")
         env.addField("B", text: "", bundleID: "com.foo.app")
         let (c, _, _) = makeStatefulController(env: env, clipboard: ClipboardSpy())
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
         env.focus("B")
         c.handleTranscript(.finalized("被跳過"), at: 11.0)
@@ -187,7 +187,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher,
                                                  clipboard: clipboard, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.focus("B")                                             // 開場之後、第一句之前就被搬走
         c.handleTranscript(.finalized("整句都沒上屏"), at: 10.5)
         c.tick(at: 12.1)                                           // 靜默 1.5s → 話語閉合 → LLM
@@ -218,7 +218,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher,
                                                  clipboard: ClipboardSpy(), history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("片段一"), at: 10.5)          // 落地
         env.focus("B")
         c.handleTranscript(.finalized("片段二"), at: 10.8)          // 被跳過
@@ -247,7 +247,7 @@ import Testing
         env.addField("A", text: "", bundleID: "com.foo.app")
         env.addField("P", text: "", isSecure: true)
         let (c, _, hud) = makeStatefulController(env: env, clipboard: ClipboardSpy())
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.afterFieldGate = { [weak env] in
             env?.afterFieldGate = nil
             env?.focus("P")
@@ -345,7 +345,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, _, key, _, hud) = makeController(polisher: intent, clipboard: clipboard,
                                                     fieldReader: reader, history: history)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("改正式一點"), at: 11.0)
         c.tick(at: 12.6)                                  // 首句：緩衝＋建 task
         let first = c.lastIntentTask
@@ -390,14 +390,14 @@ import Testing
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher,
                                                  clipboard: ClipboardSpy(), history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.focus("B")
         c.handleTranscript(.finalized("被跳過"), at: 10.5)          // 旗標被設起來
         c.escapePressed()                                          // hardReset：這句永遠到不了 processUtterance
         #expect(!c.ledger.isActive, "前提：Esc 已封存 session")
 
         env.focus("A")                                             // 使用者把焦點喬回原欄位
-        c.hotkeyPressed(at: 20.0)                                  // 全新的 session
+        c.holdBegan(at: 20.0)                                      // 全新的 session
         c.handleTranscript(.finalized("新的一句"), at: 20.5)
         #expect(env.text(in: "A") == "新的一句", "前提：新 session 的字確實上屏了")
         c.tick(at: 22.1)
@@ -423,7 +423,7 @@ import Testing
         let polisher = GatedIntentService()
         polisher.outcome = .newContent("片段一片段二。")
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher, clipboard: ClipboardSpy())
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("片段一"), at: 10.5)          // 落地
         env.focus("B")
         c.handleTranscript(.finalized("片段二"), at: 10.8)          // 被閘門攔下
@@ -447,7 +447,7 @@ import Testing
         polisher.outcomeByRaw = ["首句": .newContent("首句。"),
                                  "片段一片段二": .newContent("片段一片段二。")]
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher, clipboard: ClipboardSpy())
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("首句"), at: 10.5)
         c.tick(at: 12.1)
         await c.lastIntentTask?.value
@@ -476,12 +476,12 @@ import Testing
         let history = FakeHistory()
         let (c, asr, _) = makeStatefulController(env: env, polisher: polisher,
                                                  clipboard: ClipboardSpy(), history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("片段一"), at: 10.5)
         env.focus("B")
         c.handleTranscript(.finalized("片段二"), at: 10.8)
         env.focus("A")
-        c.hotkeyReleased(at: 11.0)
+        c.holdEnded(at: 11.0)
         asr.continuation?.finish()
         c.asrStreamEnded(at: 11.1)                                 // flush → 閉合話語 → LLM
         await c.lastIntentTask?.value
@@ -507,7 +507,7 @@ import Testing
         polisher.outcomeByRaw = ["片段一片段二": .newContent("不該落地。"),
                                  "新的一句": .newContent("新的一句。")]
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher, clipboard: ClipboardSpy())
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("片段一"), at: 10.5)
         env.focus("B")
         c.handleTranscript(.finalized("片段二"), at: 10.8)          // 部分跳過
@@ -516,7 +516,7 @@ import Testing
         c.escapePressed()                                          // A 封存（outcome 仍在途）
         #expect(!c.ledger.isActive, "前提：session A 已封存")
 
-        c.hotkeyPressed(at: 20.0)                                  // 全新的 session B
+        c.holdBegan(at: 20.0)                                      // 全新的 session B
         c.handleTranscript(.finalized("新的一句"), at: 20.5)
         c.tick(at: 22.1)
         polisher.release()                                         // A 的 outcome 這時才回來
@@ -547,7 +547,7 @@ import Testing
         let feedback = FakeFeedback()
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher,
                                                clipboard: ClipboardSpy(), feedback: feedback)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("片段一"), at: 10.5)
         env.focus("B")
         c.handleTranscript(.finalized("片段二"), at: 10.8)
@@ -582,7 +582,7 @@ import Testing
         polisher.gatedRaws = ["片段一片段二"]
         polisher.outcome = .newContent("不該落地。")
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher, clipboard: ClipboardSpy())
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("片段一"), at: 10.5)
         env.focus("B")
         c.handleTranscript(.finalized("片段二"), at: 10.8)          // 部分跳過
@@ -614,7 +614,7 @@ import Testing
                                  "片段一片段二": .newContent("片段一片段二。"),
                                  "改一下": .editedSession("首句片段一改。")]
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher, clipboard: ClipboardSpy())
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("首句"), at: 10.5)
         c.tick(at: 12.1)
         await c.lastIntentTask?.value
@@ -667,7 +667,7 @@ import Testing
         let clipboard = ClipboardSpy()
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, clipboard: clipboard, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.afterFieldGate = { [weak env] in
             env?.afterFieldGate = nil
             env?.focus("P")
@@ -702,7 +702,7 @@ import Testing
         let clipboard = ClipboardSpy()
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, clipboard: clipboard, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.afterFieldGate = { [weak env] in
             env?.afterFieldGate = nil
             env?.focus("Q")
@@ -728,7 +728,7 @@ import Testing
         env.addField("B", text: "", bundleID: "com.foo.app")
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, clipboard: ClipboardSpy(), history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句"), at: 10.5)
         env.focus("B")
         c.handleTranscript(.finalized("第二句"), at: 11.0)
@@ -769,7 +769,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher,
                                                  clipboard: clipboard, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("片段一"), at: 10.5)          // 落地
         // controller 的密碼守衛答完之後才切進密碼欄：走 coordinator 的 `.secureField` 分支
         env.afterFieldGate = { [weak env] in
@@ -814,7 +814,7 @@ import Testing
         let (c, _, hud) = makeStatefulController(env: env, clipboard: clipboard, history: history)
         let quality = TranscriptQuality(minAvgLogprob: -0.25, maxCompressionRatio: 1.125,
                                         segmentCount: 1)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("第一句", quality: quality), at: 10.5)   // 照常落地
         c.userActivityDetected(at: 10.8)                                      // 使用者手動編輯 → 凍結
         #expect(c.ledger.frozen, "前提：確實凍結了")
@@ -848,7 +848,7 @@ import Testing
         let (c, _, _, key, _, _) = makeController(fieldReader: reader, history: history)
         let quality = TranscriptQuality(minAvgLogprob: -0.25, maxCompressionRatio: 1.125,
                                         segmentCount: 1)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("改正式一點", quality: quality), at: 11.0)
         c.handleTranscript(.finalized("第二句", quality: quality), at: 13.0)
 
@@ -870,7 +870,7 @@ import Testing
         let (c, _, hud) = makeStatefulController(env: env, clipboard: clipboard, history: history)
         let quality = TranscriptQuality(minAvgLogprob: -0.25, maxCompressionRatio: 1.125,
                                         segmentCount: 1)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("整句話", quality: quality), at: 10.5)
 
         #expect(env.text(in: "A") == "PREVIOUS", "前提：插入失敗＝一個字都沒進欄位（#38 原子契約）")
@@ -909,7 +909,7 @@ import Testing
         // 二進位可精確表示的數（-1/4、9/8）：Float 存進 Double 欄位無損，斷言不會測到浮點表示法
         let quality = TranscriptQuality(minAvgLogprob: -0.25, maxCompressionRatio: 1.125,
                                         segmentCount: 1)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("我的密碼是", quality: quality), at: 10.5)   // 落地於 A
         env.afterFieldGate = { [weak env] in
             env?.afterFieldGate = nil
@@ -948,7 +948,7 @@ import Testing
         let (c, _, _) = makeStatefulController(env: env, clipboard: clipboard, history: history)
         let quality = TranscriptQuality(minAvgLogprob: -0.25, maxCompressionRatio: 1.125,
                                         segmentCount: 1)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.afterFieldGate = { [weak env] in
             env?.afterFieldGate = nil
             env?.focus("B")                                        // 換欄位，不是密碼欄
@@ -974,7 +974,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, polisher: polisher,
                                                  clipboard: clipboard, history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("片段一"), at: 10.5)
         env.afterFieldGate = { [weak env] in
             env?.afterFieldGate = nil
@@ -1014,7 +1014,7 @@ import Testing
         env.addField("P", text: "", isSecure: true)
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, clipboard: ClipboardSpy(), history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         env.afterFieldGate = { [weak env] in
             env?.afterFieldGate = nil
             env?.focus("P")
@@ -1045,7 +1045,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, _) = makeStatefulController(env: env, polisher: polisher,
                                                clipboard: ClipboardSpy(), history: history)
-        c.hotkeyPressed(at: 10.0)
+        c.holdBegan(at: 10.0)
         c.handleTranscript(.finalized("片段一"), at: 10.5)
         env.focus("B")
         c.handleTranscript(.finalized("片段二"), at: 10.8)          // 部分跳過（.fieldChanged）
@@ -1053,7 +1053,7 @@ import Testing
         c.tick(at: 12.4)                                           // A 的話語閉合，LLM 卡在 gate
         c.escapePressed()                                          // A 封存（outcome 仍在途）
 
-        c.hotkeyPressed(at: 20.0)                                  // 全新的 session B
+        c.holdBegan(at: 20.0)                                      // 全新的 session B
         c.handleTranscript(.finalized("新的一句"), at: 20.5)
         c.tick(at: 22.1)
         polisher.release()                                         // A 的 outcome 這時才回來
@@ -1086,7 +1086,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, _, key, _, hud) = makeController(polisher: intent, clipboard: clipboard,
                                                     fieldReader: reader, history: history)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("改正式一點"), at: 11.0)
         c.tick(at: 12.6)
         let first = c.lastIntentTask
@@ -1138,7 +1138,7 @@ import Testing
         let history = FakeHistory()
         let (c, _, hud) = makeStatefulController(env: env, polisher: intent,
                                                  clipboard: clipboard, history: history)
-        c.hotkeyPressed(at: 10.0); c.hotkeyReleased(at: 10.1)
+        c.togglePressed(at: 10.1)
         c.handleTranscript(.finalized("改正式一點"), at: 11.0)
         c.tick(at: 12.6)
         let first = c.lastIntentTask
