@@ -28,7 +28,9 @@ struct HUDView: View {
         // padding、背景、fixedSize、onGeometryChange 都掛在外層 VStack：留在 HStack 上的話，量到的尺寸只有第一行，
         // 視窗被貼齊後第二行會被裁掉
         VStack(alignment: .leading, spacing: 2) {
-            mainRow
+            // 這一行自己也要 fixedSize：只掛在外層時，VStack 回頭分給它的寬度會比理想值少一點點（小數誤差），
+            // 「復原」等文字就折成兩行、把整行擠出視窗
+            mainRow.fixedSize()
             if let noteLine {
                 Text(noteLine)
                     .font(.caption2)
