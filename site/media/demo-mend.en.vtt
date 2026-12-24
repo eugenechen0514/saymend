@@ -1,0 +1,23 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:01.922
+Hold the hotkey and speak.
+
+00:00:01.922 --> 00:00:10.969
+Speaking｜“Uh, so, we have a product meeting next Tuesday at 3 pm, and, everyone please read the spec first.”
+
+00:00:10.969 --> 00:00:15.287
+Let go. The raw transcript lands first, then gets polished.
+
+00:00:15.287 --> 00:00:18.161
+The fillers are gone and the punctuation is in place.
+
+00:00:18.161 --> 00:00:21.551
+Speaking｜“Change next Tuesday to next Wednesday.”
+
+00:00:21.551 --> 00:00:25.078
+Saymend recognizes this as an instruction, not more text.
+
+00:00:25.078 --> 00:00:29.087
+Tuesday (二) became Wednesday (三), in place.
+

@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saymend: voice input for macOS that you can correct by voice</title>
+<meta name="description" content="Speak and the text is written. Say what to change and it changes in place. An open source voice input tool for macOS, with a voice loop for Claude Code.">
+<link rel="canonical" href="https://eugenechen0514.github.io/saymend/">
+<link rel="alternate" hreflang="en" href="https://eugenechen0514.github.io/saymend/">
+<link rel="alternate" hreflang="zh-Hant" href="https://eugenechen0514.github.io/saymend/zh-tw/">
+<meta property="og:title" content="Saymend">
+<meta property="og:description" content="Say it. Consider it mended. Voice input for macOS that you can correct by voice.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://eugenechen0514.github.io/saymend/">
+<meta property="og:image" content="https://eugenechen0514.github.io/saymend/media/demo-mend.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="media/favicon.png">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" type="module"></script>
+</head>
+<body>
+
+<div class="hero night">
+  <header class="wrap top">
+    <a class="brand" href="./"><img src="media/icon.png" alt="" width="32" height="32">Saymend</a>
+    <a class="opt" href="#features">Features</a>
+    <a class="opt" href="#claude-code">Claude Code</a>
+    <a class="opt" href="#install">Install</a>
+    <a href="https://github.com/eugenechen0514/saymend">GitHub</a>
+    <a href="zh-tw/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <h1>Say it. Consider it <span class="mended">mended.</span></h1>
+      <p class="lead">Saymend is voice input for macOS. Your text is ready when you stop talking, and when something needs to change, you say so and it changes in place.</p>
+      <div class="actions">
+        <a class="btn main" href="#install">Build it from source</a>
+        <a class="btn quiet" href="#claude-code">Talk to Claude Code</a>
+      </div>
+    </div>
+    <figure class="demo">
+      <figcaption>
+        <p class="say">A screen recording of Saymend writing into TextEdit.</p>
+        <button class="sound" type="button" data-on="Play with sound" data-off="Mute">Play with sound</button>
+      </figcaption>
+      <video muted loop playsinline preload="metadata" width="1600" height="934" poster="media/demo-mend.jpg" aria-label="Dictating a meeting notice in TextEdit, then moving it from Tuesday to Wednesday by voice">
+        <source src="media/demo-mend.mp4" type="video/mp4">
+        <track kind="captions" srclang="en" label="English" src="media/demo-mend.en.vtt" default>
+      </video>
+    </figure>
+    <p class="note">Every clip on this page is a recording of the real app at normal speed. The speaker is a synthetic Mandarin voice, played into Saymend through a virtual microphone.</p>
+  </main>
+</div>
+
+<section class="problem paper">
+  <div class="wrap">
+    <h2>Dictation stops one step too early</h2>
+    <div class="rows">
+      <div class="row">
+        <div>
+          <h3>You get a transcript, not text</h3>
+          <p>Every “um”, false start and misheard word lands in the field, and you clean it up by hand.</p>
+        </div>
+        <p class="proof"><del>Um, so,</del> the review is <del>on Monday, no,</del> on Tuesday at three.</p>
+      </div>
+      <div class="row">
+        <div>
+          <h3>One wrong word sends you back to the mouse</h3>
+          <p>You were speaking. Now you are aiming at a word, selecting it and typing over it.</p>
+        </div>
+        <p class="proof">The review is on <del>Tuesday</del> <ins>Wednesday</ins> at three.</p>
+      </div>
+      <div class="row">
+        <div>
+          <h3>Coding agents still expect typing</h3>
+          <p>Good prompts are long, and the answer is only useful while you sit there and read it.</p>
+        </div>
+        <p class="proof"><del>Type, wait, read, type.</del> <ins>Speak, listen, speak.</ins></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features" class="paper" style="padding-top:0">
+  <div class="wrap">
+    <div class="feature">
+      <div>
+        <h2>Select it, say what you want</h2>
+        <p>Select text and hold the hotkey. “Translate this to English, more formal” rewrites the selection where it stands. Speak new content instead and it replaces the selection.</p>
+        <p>If Saymend cannot confirm the selection is still there, it leaves your text alone and puts the result on the clipboard.</p>
+      </div>
+      <figure class="demo">
+        <figcaption>
+          <p class="say">Rewriting a selection by voice.</p>
+          <button class="sound" type="button" data-on="Play with sound" data-off="Mute">Play with sound</button>
+        </figcaption>
+        <video muted loop playsinline preload="metadata" width="1600" height="934" poster="media/demo-rewrite.jpg" aria-label="Selecting a Chinese message and having it translated into formal English by voice">
+          <source src="media/demo-rewrite.mp4" type="video/mp4">
+          <track kind="captions" srclang="en" label="English" src="media/demo-rewrite.en.vtt" default>
+        </video>
+      </figure>
+    </div>
+    <dl class="more">
+      <div><dt>Keep talking for 8 seconds</dt><dd>After a sentence lands, you have 8 seconds to correct it, continue it, or say “undo the last step”.</dd></div>
+      <div><dt>See what changed</dt><dd>Text under voice control has a thin underline, and every replacement flashes a highlight.</dd></div>
+      <div><dt>Modes for the job</dt><dd>Clean dictation, verbatim transcript, an assistant that answers, or a concise formal rewrite. Add your own and bind one to an app.</dd></div>
+      <div><dt>Your vocabulary</dt><dd>List your names and terms with their usual mishearings. Both the recognizer and the language model use the list.</dd></div>
+      <div><dt>Knows which app you are in</dt><dd>Casual in Slack, formal in Mail, no added punctuation in Terminal. Each app can have its own prompt and language.</dd></div>
+      <div><dt>Two hotkeys</dt><dd>Hold to talk, or tap to start and tap to stop. Choose the key for each.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="paper" style="padding-top:0">
+  <div class="wrap">
+    <h2>Pick the engines yourself</h2>
+    <div class="tablebox" tabindex="0" role="region" aria-label="Engines">
+      <table>
+        <thead><tr><th scope="col">Job</th><th scope="col">On your Mac</th><th scope="col">Over the network</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Recognize speech</th><td data-label="On your Mac">Apple SpeechAnalyzer (default), or WhisperKit with a model you supply</td><td data-label="Over the network">Any endpoint compatible with OpenAI <code>audio/transcriptions</code></td></tr>
+          <tr><th scope="row">Polish and edit</th><td data-label="On your Mac">Ollama, LM Studio or another local server</td><td data-label="Over the network">Any OpenAI-compatible endpoint, or your Claude Code login through the <code>claude</code> command</td></tr>
+          <tr><th scope="row">Read aloud</th><td data-label="On your Mac">The macOS system voice (default)</td><td data-label="Over the network">MiniMax, or an OpenAI-compatible speech service</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Without a language model, dictation still works and keeps the raw transcript.</p>
+  </div>
+</section>
+
+<section id="claude-code" class="cc night">
+  <div class="wrap">
+    <div class="head">
+      <h2>Work with Claude Code out loud</h2>
+      <p>The saymend-voice mod sends what you say to Claude Code, reads the reply aloud, then listens again. Say <span style="white-space:nowrap">“停止語音”</span> (stop voice) to end the loop.</p>
+    </div>
+    <figure class="demo">
+      <figcaption>
+        <p class="say">A voice conversation with Claude Code.</p>
+        <button class="sound" type="button" data-on="Play with sound" data-off="Mute">Play with sound</button>
+      </figcaption>
+      <video muted loop playsinline preload="metadata" width="1600" height="1166" poster="media/demo-claude-code.jpg" aria-label="A voice conversation with Claude Code in a terminal: a question, a spoken answer, then a code change requested by voice">
+        <source src="media/demo-claude-code.mp4" type="video/mp4">
+        <track kind="captions" srclang="en" label="English" src="media/demo-claude-code.en.vtt" default>
+      </video>
+    </figure>
+    <div class="steps">
+      <div>
+        <h3>Install the mod</h3>
+        <p>Enter this in Claude Code, with Saymend running.</p>
+        <div class="cmd"><code>/plugin install saymend-voice --marketplace eugenechen0514/claude-code-mods</code><button class="copy" type="button" data-done="Copied">Copy</button></div>
+      </div>
+      <div>
+        <h3>Speak one prompt, or keep going</h3>
+        <p><code>/listen</code> takes one prompt. <code>/saymend loop</code> keeps the conversation going.</p>
+        <div class="cmd"><code>/listen</code><button class="copy" type="button" data-done="Copied">Copy</button></div>
+        <div class="cmd"><code>/saymend loop</code><button class="copy" type="button" data-done="Copied">Copy</button></div>
+      </div>
+      <div>
+        <h3>It works over SSH too</h3>
+        <p>When Claude Code runs on a remote host, the microphone and speakers stay on your Mac. Saymend manages the SSH connection.</p>
+        <a href="https://github.com/eugenechen0514/saymend/blob/main/docs/remote.md">Set up a remote host</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="paper">
+  <div class="wrap wont">
+    <h2>What it refuses to do</h2>
+    <ul>
+      <li><strong>Dictate into a password field</strong><span>If focus moves into one mid-sentence, dictation stops at once. Nothing is inserted, copied or sent for polishing.</span></li>
+      <li><strong>Type into the wrong field</strong><span>Focus is checked before each insertion. If it has moved, that sentence goes to the clipboard and Saymend tells you.</span></li>
+      <li><strong>Rewrite what you typed yourself</strong><span>Type or click during dictation and the passage is frozen. Saymend stops editing it.</span></li>
+      <li><strong>Insert a malformed model response</strong><span>A reply from the language model that breaks the required format is rejected before it reaches your text.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section id="install" class="get paper">
+  <div class="wrap">
+    <h2>Build it from source</h2>
+    <p style="margin-top:1rem">There is no download yet. The script builds the app, signs it with your local certificate and installs it in <code>/Applications</code>.</p>
+    <div class="cols">
+      <div>
+        <h3>You need</h3>
+        <ul>
+          <li>macOS 26 or later</li>
+          <li>The Xcode 26 toolchain</li>
+          <li>Optional: a language model, for polishing and spoken edits</li>
+        </ul>
+        <p class="note">The app’s interface is in Traditional Chinese. Speech recognition is set to zh-TW by default.</p>
+      </div>
+      <div>
+        <h3>Three commands</h3>
+        <div class="cmd"><code>git clone https://github.com/eugenechen0514/saymend.git</code><button class="copy" type="button" data-done="Copied">Copy</button></div>
+        <div class="cmd"><code>cd saymend &amp;&amp; ./Scripts/make-app.sh</code><button class="copy" type="button" data-done="Copied">Copy</button></div>
+        <div class="cmd"><code>open /Applications/Saymend.app</code><button class="copy" type="button" data-done="Copied">Copy</button></div>
+        <p class="note">On first launch, allow Accessibility, Microphone and Speech Recognition. Then hold Right Command and speak.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="night">
+  <div class="wrap">
+    <a href="https://github.com/eugenechen0514/saymend">Source on GitHub</a>
+    <a href="https://github.com/eugenechen0514/saymend/blob/main/docs/usage.md">Usage guide</a>
+    <a href="https://github.com/eugenechen0514/claude-code-mods/tree/main/mods/saymend-voice">saymend-voice mod</a>
+    <a href="https://github.com/eugenechen0514/saymend/blob/main/LICENSE">MIT License</a>
+    <p>The product concept was inspired by <a href="https://www.soink.ai/">Soink</a>.</p>
+  </div>
+</footer>
+</body>
+</html>
