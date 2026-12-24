@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saymend：說完就成稿、改稿也用說的 macOS 語音輸入</title>
+<meta name="description" content="說完就成稿，要改哪裡也用說的，文字原地更新。開源的 macOS 語音輸入工具，還能用語音和 Claude Code 對話。">
+<link rel="canonical" href="https://eugenechen0514.github.io/saymend/zh-tw/">
+<link rel="alternate" hreflang="en" href="https://eugenechen0514.github.io/saymend/">
+<link rel="alternate" hreflang="zh-Hant" href="https://eugenechen0514.github.io/saymend/zh-tw/">
+<meta property="og:title" content="Saymend">
+<meta property="og:description" content="說完就成稿，改稿也用說的。macOS 語音輸入工具。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://eugenechen0514.github.io/saymend/zh-tw/">
+<meta property="og:image" content="https://eugenechen0514.github.io/saymend/media/demo-mend.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../media/favicon.png">
+<link rel="stylesheet" href="../style.css">
+<script src="../site.js" type="module"></script>
+</head>
+<body>
+
+<div class="hero night">
+  <header class="wrap top">
+    <a class="brand" href="./"><img src="../media/icon.png" alt="" width="32" height="32">Saymend</a>
+    <a class="opt" href="#features">功能</a>
+    <a class="opt" href="#claude-code">Claude Code</a>
+    <a class="opt" href="#install">安裝</a>
+    <a href="https://github.com/eugenechen0514/saymend">GitHub</a>
+    <a href="../" lang="en" hreflang="en">English</a>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <h1>說完就成稿，<br><span class="mended">改稿也用說的</span></h1>
+      <p class="lead">Saymend 是 macOS 的語音輸入工具。你一說完，文字就整理好了；要改哪裡，直接說，文字原地更新。</p>
+      <div class="actions">
+        <a class="btn main" href="#install">從原始碼安裝</a>
+        <a class="btn quiet" href="#claude-code">用說的操作 Claude Code</a>
+      </div>
+    </div>
+    <figure class="demo">
+      <figcaption>
+        <p class="say">Saymend 在 TextEdit 裡聽寫的實際錄影。</p>
+        <button class="sound" type="button" data-on="有聲播放" data-off="靜音">有聲播放</button>
+      </figcaption>
+      <video muted loop playsinline preload="metadata" width="1600" height="934" poster="../media/demo-mend.jpg" aria-label="在 TextEdit 口述會議通知，再用說的把下週二改成下週三">
+        <source src="../media/demo-mend.mp4" type="video/mp4">
+        <track kind="captions" srclang="zh-Hant" label="繁體中文" src="../media/demo-mend.zh.vtt" default>
+      </video>
+    </figure>
+    <p class="note">本頁的影片都是實際操作的錄影，沒有加速。說話的是合成語音，經虛擬麥克風送進 Saymend。</p>
+  </main>
+</div>
+
+<section class="problem paper">
+  <div class="wrap">
+    <h2>語音輸入，總是差最後一步</h2>
+    <div class="rows">
+      <div class="row">
+        <div>
+          <h3>拿到的是逐字稿，不是文章</h3>
+          <p>「呃」「那個」、說錯重講、聽錯的字，全部進了欄位，再由你動手清。</p>
+        </div>
+        <p class="proof"><del>呃那個</del>我們<del>下週一不對</del>下週二下午三點開會。</p>
+      </div>
+      <div class="row">
+        <div>
+          <h3>錯一個字，就得回去拿滑鼠</h3>
+          <p>明明在用說的，卻要停下來對準那個字、選起來、重打。</p>
+        </div>
+        <p class="proof">我們下週<del>二</del><ins>三</ins>下午三點開會。</p>
+      </div>
+      <div class="row">
+        <div>
+          <h3>用 coding agent，還是得一直打字</h3>
+          <p>好的 prompt 往往很長；回覆也要你坐在螢幕前才看得到。</p>
+        </div>
+        <p class="proof"><del>打字、等待、閱讀、再打字</del><br><ins>說、聽、再說</ins></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features" class="paper" style="padding-top:0">
+  <div class="wrap">
+    <div class="feature">
+      <div>
+        <h2>選起來，說你要怎麼改</h2>
+        <p>選取文字、按住熱鍵，說「翻譯成英文，語氣正式一點」，選取的文字就原地改寫。如果說的是新內容，就直接取代選取。</p>
+        <p>無法確認選取還在原處時，Saymend 不會動你的文字，結果會放進剪貼簿。</p>
+      </div>
+      <figure class="demo">
+        <figcaption>
+          <p class="say">用說的改寫選取的文字。</p>
+          <button class="sound" type="button" data-on="有聲播放" data-off="靜音">有聲播放</button>
+        </figcaption>
+        <video muted loop playsinline preload="metadata" width="1600" height="934" poster="../media/demo-rewrite.jpg" aria-label="選取一段中文訊息，用說的翻譯成正式的英文">
+          <source src="../media/demo-rewrite.mp4" type="video/mp4">
+          <track kind="captions" srclang="zh-Hant" label="繁體中文" src="../media/demo-rewrite.zh.vtt" default>
+        </video>
+      </figure>
+    </div>
+    <dl class="more">
+      <div><dt>說完後還有 8 秒</dt><dd>一句話寫進欄位後 8 秒內，可以修正、接著說，或說「復原上一步」。</dd></div>
+      <div><dt>看得到改了哪裡</dt><dd>還能用說的修改的文字帶細底線，每次替換都會閃一下高亮。</dd></div>
+      <div><dt>依工作切換模式</dt><dd>聽寫整理、逐字稿、可回答的助理、精簡正式改寫。也能自訂模式，並綁定到特定 App。</dd></div>
+      <div><dt>你的詞彙表</dt><dd>列出人名、術語和常見的誤聽寫法，語音辨識和語言模型都會參考。</dd></div>
+      <div><dt>知道你在哪個 App</dt><dd>Slack 口語、郵件正式、終端機不加標點。每個 App 都能有自己的 prompt 和輸出語言。</dd></div>
+      <div><dt>兩組熱鍵</dt><dd>按住說話，或點一下開始、再點一下結束，各自選要用的按鍵。</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="paper" style="padding-top:0">
+  <div class="wrap">
+    <h2>引擎由你選</h2>
+    <div class="tablebox" tabindex="0" role="region" aria-label="可選的引擎">
+      <table>
+        <thead><tr><th scope="col">工作</th><th scope="col">在你的 Mac 上</th><th scope="col">透過網路</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">語音辨識</th><td data-label="在你的 Mac 上">Apple SpeechAnalyzer（預設），或 WhisperKit（自備模型）</td><td data-label="透過網路">相容 OpenAI <code>audio/transcriptions</code> 的端點</td></tr>
+          <tr><th scope="row">潤飾與修改</th><td data-label="在你的 Mac 上">Ollama、LM Studio 等本機服務</td><td data-label="透過網路">OpenAI-compatible 端點，或透過 <code>claude</code> 指令沿用 Claude Code 的登入</td></tr>
+          <tr><th scope="row">朗讀</th><td data-label="在你的 Mac 上">macOS 系統語音（預設）</td><td data-label="透過網路">MiniMax，或 OpenAI-compatible 的語音服務</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">沒有設定語言模型也能聽寫，只是保留原始轉錄。</p>
+  </div>
+</section>
+
+<section id="claude-code" class="cc night">
+  <div class="wrap">
+    <div class="head">
+      <h2>用說的，和 Claude Code 一起工作</h2>
+      <p>saymend-voice 這個 mod 會把你說的話送進 Claude Code、朗讀回覆，再接著聽你說。說「停止語音」就結束。</p>
+    </div>
+    <figure class="demo">
+      <figcaption>
+        <p class="say">和 Claude Code 的語音對話。</p>
+        <button class="sound" type="button" data-on="有聲播放" data-off="靜音">有聲播放</button>
+      </figcaption>
+      <video muted loop playsinline preload="metadata" width="1600" height="1166" poster="../media/demo-claude-code.jpg" aria-label="在終端機裡用語音和 Claude Code 對話：先提問、聽回覆，再用說的請它改程式">
+        <source src="../media/demo-claude-code.mp4" type="video/mp4">
+        <track kind="captions" srclang="zh-Hant" label="繁體中文" src="../media/demo-claude-code.zh.vtt" default>
+      </video>
+    </figure>
+    <div class="steps">
+      <div>
+        <h3>安裝 mod</h3>
+        <p>先開著 Saymend，再到 Claude Code 輸入：</p>
+        <div class="cmd"><code>/plugin install saymend-voice --marketplace eugenechen0514/claude-code-mods</code><button class="copy" type="button" data-done="已複製">複製</button></div>
+      </div>
+      <div>
+        <h3>說一句，或一直聊下去</h3>
+        <p><code>/listen</code> 聽一段就送出；<code>/saymend loop</code> 會朗讀回覆後接著聽。</p>
+        <div class="cmd"><code>/listen</code><button class="copy" type="button" data-done="已複製">複製</button></div>
+        <div class="cmd"><code>/saymend loop</code><button class="copy" type="button" data-done="已複製">複製</button></div>
+      </div>
+      <div>
+        <h3>透過 SSH 也能用</h3>
+        <p>Claude Code 在遠端主機上時，麥克風和喇叭仍在你的 Mac，SSH 連線由 Saymend 管理。</p>
+        <a href="https://github.com/eugenechen0514/saymend/blob/main/docs/remote_tw.md">設定遠端主機</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="paper">
+  <div class="wrap wont">
+    <h2>它不會做的事</h2>
+    <ul>
+      <li><strong>在密碼欄位聽寫</strong><span>說到一半焦點移進密碼欄位，聽寫會立刻停止。那句話不會寫入、不進剪貼簿，也不送去潤飾。</span></li>
+      <li><strong>寫進別的欄位</strong><span>每次寫入前都會確認焦點。焦點已經換了，那句話就改放剪貼簿，並提示你。</span></li>
+      <li><strong>改掉你自己打的字</strong><span>聽寫途中只要你打字或點滑鼠，這一段就凍結，Saymend 不再修改。</span></li>
+      <li><strong>寫入格式不對的模型回應</strong><span>語言模型的回應不符合規定格式時，會在寫進文字之前就被擋下。</span></li>
+    </ul>
+  </div>
+</section>
+
+<section id="install" class="get paper">
+  <div class="wrap">
+    <h2>從原始碼安裝</h2>
+    <p style="margin-top:1rem">目前沒有下載版。腳本會編譯、用你本機的憑證簽章，再裝進 <code>/Applications</code>。</p>
+    <div class="cols">
+      <div>
+        <h3>需要</h3>
+        <ul>
+          <li>macOS 26 以上</li>
+          <li>Xcode 26 toolchain</li>
+          <li>選配：語言模型，用於潤飾和口頭修正</li>
+        </ul>
+        <p class="note">介面是繁體中文，語音辨識預設為 zh-TW。</p>
+      </div>
+      <div>
+        <h3>三行指令</h3>
+        <div class="cmd"><code>git clone https://github.com/eugenechen0514/saymend.git</code><button class="copy" type="button" data-done="已複製">複製</button></div>
+        <div class="cmd"><code>cd saymend &amp;&amp; ./Scripts/make-app.sh</code><button class="copy" type="button" data-done="已複製">複製</button></div>
+        <div class="cmd"><code>open /Applications/Saymend.app</code><button class="copy" type="button" data-done="已複製">複製</button></div>
+        <p class="note">首次啟動請允許「輔助使用」「麥克風」「語音辨識」。接著按住右 Command 說話。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="night">
+  <div class="wrap">
+    <a href="https://github.com/eugenechen0514/saymend">GitHub 原始碼</a>
+    <a href="https://github.com/eugenechen0514/saymend/blob/main/docs/usage_tw.md">使用說明</a>
+    <a href="https://github.com/eugenechen0514/claude-code-mods/tree/main/mods/saymend-voice">saymend-voice mod</a>
+    <a href="https://github.com/eugenechen0514/saymend/blob/main/LICENSE">MIT 授權</a>
+    <p>產品概念的靈感來自 <a href="https://www.soink.ai/">Soink</a>。</p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,35 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:06.957
+Turn on the voice loop, then start listening.
+
+00:00:06.957 --> 00:00:12.428
+Speaking｜“Which file in this project handles login? One sentence is enough.”
+
+00:00:12.428 --> 00:00:16.911
+A pause sends it to Claude Code.
+
+00:00:16.911 --> 00:00:29.522
+Reading aloud｜“Login is handled by src/auth/login.ts. Its login(email, password) function is the entry point.”
+
+00:00:29.522 --> 00:00:30.199
+It listens again on its own.
+
+00:00:30.199 --> 00:00:35.776
+Speaking｜“Add a comment to that file explaining that three wrong passwords lock it.”
+
+00:00:35.776 --> 00:00:42.661
+Claude Code edits the file.
+
+00:00:42.661 --> 00:00:58.915
+Reading aloud｜“Added a comment above login: three wrong passwords lock the account, and a successful login resets the count.”
+
+00:00:58.915 --> 00:00:59.610
+Listening again.
+
+00:00:59.610 --> 00:01:00.977
+Speaking｜“Stop voice.”
+
+00:01:00.977 --> 00:01:05.126
+The loop ends.
+
