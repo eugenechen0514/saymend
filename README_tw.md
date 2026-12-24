@@ -69,11 +69,14 @@ Saymend 讓這最後一步也用說的完成。
 /plugin install saymend-voice --marketplace eugenechen0514/claude-code-mods
 ```
 
+**也可以照常打字，只用聽的。** 輸入 `/saymend read`，目前這個 session 每次回覆完就會唸給你聽，Claude Code 做事時你不必盯著螢幕。這是以 session 為單位的設定：想跟哪一個就在哪一個打開，其他的不會出聲。code block 和表格會略過不唸。
+
 | 指令 | 作用 |
 | --- | --- |
 | `/listen` | 聽一段話，停頓後就送出 |
-| `/saymend read` | 每次回覆都朗讀 |
+| `/saymend read` | 這個 session 每次回覆都朗讀 |
 | `/saymend loop` | 朗讀回覆、接著聽、送出，一直重複，直到你說「停止語音」 |
+| `/saymend off` | 關閉這個 session 的語音 |
 
 Claude Code 在 SSH 連過去的主機上也能用，麥克風和喇叭仍在你的 Mac，見 [docs/remote_tw.md](docs/remote_tw.md)。想自己整合，可以用 `saymend` CLI，見 [docs/control-interface_tw.md](docs/control-interface_tw.md)。
 

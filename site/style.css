@@ -116,7 +116,7 @@ tbody th { font-weight: 650; }
 /* Claude Code */
 .cc .head { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 1.25rem clamp(2rem, 5vw, 4.5rem); align-items: end; margin-bottom: 2.5rem; }
 .cc .head p { color: var(--night-muted); }
-.cc .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 2rem clamp(1.5rem, 4vw, 3rem); margin-top: 3rem; }
+.cc .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 2.5rem clamp(2rem, 5vw, 4.5rem); margin-top: 3rem; }
 .cc .steps p { color: var(--night-muted); margin: 0.4rem 0 1rem; }
 .cmd { display: flex; align-items: center; gap: 0.5rem; background: rgb(0 0 0 / 0.28); border: 1px solid var(--night-line); border-radius: 0.6rem; padding: 0.35rem 0.35rem 0.35rem 0.9rem; }
 .cmd + .cmd { margin-top: 0.5rem; }
