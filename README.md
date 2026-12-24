@@ -69,11 +69,14 @@ With the [`saymend-voice`](https://github.com/eugenechen0514/claude-code-mods/tr
 /plugin install saymend-voice --marketplace eugenechen0514/claude-code-mods
 ```
 
+**Or keep typing, and just listen.** `/saymend read` makes the current session read each reply aloud when it finishes, so you can look away while Claude Code works. It is set per session: turn it on in the one you want to follow, and the others stay quiet. Code blocks and tables are skipped.
+
 | Command | What it does |
 | --- | --- |
 | `/listen` | Listen to one prompt and send it when you pause |
-| `/saymend read` | Read every reply aloud |
+| `/saymend read` | Read every reply in this session aloud |
 | `/saymend loop` | Read the reply, listen, send, and repeat until you say "停止語音" (stop voice) |
+| `/saymend off` | Turn voice off in this session |
 
 It also works when Claude Code runs on a host you reach over SSH: the microphone and speakers stay on your Mac. See [docs/remote.md](docs/remote.md). To build your own integration, use the `saymend` CLI described in [docs/control-interface.md](docs/control-interface.md).
 
